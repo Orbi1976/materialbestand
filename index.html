@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Version: 0.150 -->
+<!-- Version: 0.151 -->
 <!--
   Ursprung/Herkunftsnachweis: Neorob1976 · 69126
   Diese Anwendung wurde für eine bestimmte Organisation entwickelt.
@@ -604,6 +604,17 @@ label.capture-assign-toggle-label span{flex:1 1 auto;min-width:0;}
 a.btn-ghost{display:inline-flex;align-items:center;text-decoration:none;font-family:'Orbitron', sans-serif;font-weight:700;font-size:12px;letter-spacing:1px;text-transform:uppercase;border-radius:var(--radius);padding:10px 18px;}
 .tpl-steps{margin:10px 0 0;padding-left:20px;font-size:13px;line-height:1.6;color:var(--ink);}
 .tpl-steps li{margin-bottom:4px;}
+/* Ab v0.151: Vorschau des automatischen scmdb-Abgleichs */
+.scmdb-preview{margin-top:14px;}
+.scmdb-preview .scmdb-source{margin:0 0 10px;}
+.scmdb-group{border:1px solid var(--line, rgba(0,216,255,0.18));border-radius:6px;padding:6px 10px;margin:8px 0;}
+.scmdb-group > summary{cursor:pointer;display:flex;align-items:center;gap:8px;font-weight:700;}
+.scmdb-group-count{margin-left:auto;font-size:12px;color:var(--ink-soft);font-weight:600;}
+.scmdb-table-wrap{max-height:420px;overflow:auto;}
+.scmdb-table td, .scmdb-table th{vertical-align:top;}
+.scmdb-table input[type=text]{font-size:12.5px;padding:3px 6px;}
+.scmdb-manual > summary{cursor:pointer;color:var(--ink-soft);font-size:13px;}
+
 
 /* Ab 2. November 2026 (v0.144): einheitliche Sammelaktionsleiste */
 .flagged-goto{color:var(--med);text-decoration:underline dotted;cursor:pointer;}
@@ -2426,7 +2437,25 @@ body.device-mobile .ocr-desktop-path-hint{display:none;}
     </div>
     <div class="admin-innerpane" id="tplPaneSources" style="display:none;">
     <section class="admin-subpanel" id="scmdbImportPanel" style="display:none;">
-      <h3 class="admin-subpanel-title" data-i18n="panel_tpl_sources">Quellen & Abgleich</h3>
+      <!-- Ab v0.151: automatischer Abgleich mit scmdb.net (Paket + Vorschau) -->
+      <h3 class="admin-subpanel-title" data-i18n="panel_scmdb_auto">Automatischer Abgleich mit scmdb.net</h3>
+      <div class="user-note" data-i18n="hint_scmdb_auto">Gleicht die Rezept-Vorlagen mit der neuesten LIVE-Version von scmdb.net ab (PTU-Stände werden nie verwendet). Nichts wird gespeichert, bevor du die Vorschau geprüft und auf „Übernehmen“ geklickt hast. Wikelo-Angebote sind nicht betroffen.</div>
+      <ol class="tpl-steps">
+        <li data-i18n="scmdb_step_1">Vorher sichern: Daten & Sicherung → „Vollständige Sicherung herunterladen“.</li>
+        <li data-i18n="scmdb_step_2">„Abgleich-Paket herunterladen“ und die Datei scmdb-abgleich.cmd per Doppelklick starten. Sie lädt die Daten und legt eine Ergebnisdatei (scmdb-abgleich_….json) im selben Ordner ab.</li>
+        <li data-i18n="scmdb_step_3">„Ergebnisdatei auswählen“ und die Vorschau prüfen. Einzelne Änderungen lassen sich ab- oder anwählen.</li>
+        <li data-i18n="scmdb_step_4">„Übernehmen“ (zweimal klicken). Vorher wird automatisch gesichert; rückgängig über „Vorherige Version wiederherstellen“ unter Importieren.</li>
+      </ol>
+      <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;">
+        <button type="button" class="btn-primary" id="btnScmdbAutoDownload" data-i18n="btn_scmdb_paket">⇩ Abgleich-Paket herunterladen</button>
+        <button type="button" class="btn-ghost" id="btnScmdbAutoSelect" data-i18n="btn_scmdb_ergebnis">Ergebnisdatei auswählen …</button>
+        <input type="file" id="scmdbAutoFileInput" accept=".json,application/json" style="display:none;">
+      </div>
+      <div class="status-msg" id="scmdbAutoStatus"></div>
+      <div id="scmdbAutoPreview"></div>
+      <details class="scmdb-manual" style="margin-top:18px;">
+      <summary data-i18n="scmdb_manual_summary">Manueller Weg (bisherige Scripts)</summary>
+      <h3 class="admin-subpanel-title" style="margin-top:10px;" data-i18n="panel_tpl_sources">Quellen & Abgleich</h3>
       <div class="user-note" data-i18n="hint_tpl_sources">Aktuelle Rezeptdaten kommen von scmdb.net. Die beiden Scripts laufen lokal (Python 3) und erzeugen eine fertige Importdatei, ohne vorhandene Mindestqualitäten zu verlieren.</div>
       <ol class="tpl-steps">
         <li data-i18n="tpl_step_1">Beide Scripts herunterladen und in einen Ordner legen. Einmalig: pip install playwright und playwright install chromium.</li>
@@ -2441,6 +2470,438 @@ body.device-mobile .ocr-desktop-path-hint{display:none;}
         <button type="button" class="btn-ghost" id="btnDownloadAbgleichScript" data-i18n="btn_abgleich_skript_herunterladen">⇩ Abgleich-Script herunterladen</button>
       </div>
       <div class="user-note" style="margin-top:8px;" data-i18n="hint_tpl_sources_options">Optionen des Abgleichs: --nur-ergaenzen (vorhandene Mengen nie ändern), --neue-rezepte (Rezepte, die es nur bei scmdb gibt, mit aufnehmen).</div>
+      </details>
+      <!-- Vorlagen fuer das Abgleich-Paket (scmdb-abgleich.cmd), siehe buildScmdbCmdPackage() -->
+      <script type="text/plain" id="mbScmdbCmdTpl">
+@echo off
+setlocal EnableExtensions
+chcp 65001 >nul
+title Materialbestand - Rezeptdaten von scmdb.net abrufen
+rem ======================================================================
+rem  Materialbestand - Rezeptdaten von scmdb.net abrufen (Paket-Version 1)
+rem  Erzeugt von der Anwendung (Verwaltung > Vorlagen > Quellen & Abgleich).
+rem
+rem  Was passiert:
+rem   - Hilfsprogramme liegen in %LOCALAPPDATA%\MaterialbestandAbgleich
+rem     (uv, Python, ggf. Chromium). Nichts wird systemweit installiert,
+rem     keine Adminrechte, keine Aenderung an PATH oder Registry.
+rem     Komplett entfernen: diesen Ordner loeschen.
+rem   - Das Abruf-Script wird temporaer nach %TEMP% entpackt und am Ende
+rem     wieder geloescht.
+rem   - Ergebnis: scmdb-abgleich_<version>_<datum>.json im selben Ordner
+rem     wie diese Datei.
+rem ======================================================================
+
+set "MB_SELF=%~f0"
+set "MB_OUT=%~dp0"
+if "%MB_OUT:~-1%"=="\" set "MB_OUT=%MB_OUT:~0,-1%"
+set "MB_HOME=%LOCALAPPDATA%\MaterialbestandAbgleich"
+set "MB_WORK=%TEMP%\mb-scmdb-%RANDOM%%RANDOM%"
+set "UV=%MB_HOME%\uv\uv.exe"
+set "UV_CACHE_DIR=%MB_HOME%\uv-cache"
+set "UV_PYTHON_INSTALL_DIR=%MB_HOME%\python"
+set "UV_PYTHON_PREFERENCE=only-managed"
+set "UV_NO_CONFIG=1"
+set "PLAYWRIGHT_BROWSERS_PATH=%MB_HOME%\browsers"
+set "PYTHONIOENCODING=utf-8"
+set "PYTHONUTF8=1"
+
+echo.
+echo  ============================================================
+echo   Materialbestand: Rezeptdaten von scmdb.net abrufen
+echo  ============================================================
+echo.
+echo  Ergebnis wird gespeichert in: %MB_OUT%
+echo.
+
+if not exist "%MB_HOME%" mkdir "%MB_HOME%" || goto :fail_setup
+mkdir "%MB_WORK%" || goto :fail_setup
+
+rem --- 1) uv (bringt Python selbst mit) bereitstellen ----------------------
+if exist "%UV%" goto :have_uv
+echo  [Vorbereitung] Lade Hilfsprogramm "uv" (einmalig, ca. 15 MB) ...
+set "UV_ZIP=uv-x86_64-pc-windows-msvc.zip"
+if /I "%PROCESSOR_ARCHITECTURE%"=="ARM64" set "UV_ZIP=uv-aarch64-pc-windows-msvc.zip"
+powershell -NoProfile -ExecutionPolicy Bypass -Command ^
+  "$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12;" ^
+  "$z=Join-Path $env:MB_WORK 'uv.zip';" ^
+  "Invoke-WebRequest -UseBasicParsing -Uri ('https://github.com/astral-sh/uv/releases/latest/download/' + $env:UV_ZIP) -OutFile $z;" ^
+  "Expand-Archive -Force -Path $z -DestinationPath (Join-Path $env:MB_HOME 'uv')"
+if errorlevel 1 goto :fail_uv
+if not exist "%UV%" goto :fail_uv
+:have_uv
+echo  [Vorbereitung] uv bereit.
+
+rem --- 2) Abruf-Script aus dieser Datei entpacken ------------------------
+powershell -NoProfile -ExecutionPolicy Bypass -Command ^
+  "$ErrorActionPreference='Stop'; $c=[IO.File]::ReadAllText($env:MB_SELF);" ^
+  "$m=[char]10 + '#==MB_' + 'PYTHON_BEGIN==#'; $i=$c.IndexOf($m); if($i -lt 0){ exit 5 };" ^
+  "[IO.File]::WriteAllText((Join-Path $env:MB_WORK 'scmdb_abruf.py'), $c.Substring($i+1), (New-Object Text.UTF8Encoding $false))"
+if errorlevel 1 goto :fail_extract
+
+rem --- 3) Python bereitstellen (einmalig) und Abruf starten -------------
+echo  [Vorbereitung] Python wird bereitgestellt (beim ersten Mal ca. 1 Minute) ...
+"%UV%" python install 3.12 --quiet
+if errorlevel 1 goto :fail_python
+echo.
+"%UV%" run --no-project --python 3.12 "%MB_WORK%\scmdb_abruf.py" --out "%MB_OUT%"
+set "RC=%ERRORLEVEL%"
+if "%RC%"=="0" goto :ok
+if not "%RC%"=="3" goto :fail_run
+
+rem --- 4) Ausweichweg: Abruf ueber unsichtbaren Browser ------------------
+echo.
+echo  [Ausweichweg] Direkter Abruf wurde blockiert - nutze unsichtbaren Browser.
+echo  [Ausweichweg] Chromium wird bereitgestellt (beim ersten Mal ca. 150 MB, danach zwischengespeichert) ...
+"%UV%" run --no-project --python 3.12 --with playwright -- python -m playwright install chromium
+if errorlevel 1 goto :fail_browser
+"%UV%" run --no-project --python 3.12 --with playwright "%MB_WORK%\scmdb_abruf.py" --out "%MB_OUT%" --browser
+set "RC=%ERRORLEVEL%"
+if "%RC%"=="0" goto :ok
+goto :fail_run
+
+:ok
+call :cleanup
+echo.
+echo  ============================================================
+echo   FERTIG. Naechster Schritt in der Anwendung:
+echo   Verwaltung ^> Vorlagen ^> Quellen ^& Abgleich ^>
+echo   "Ergebnisdatei auswaehlen" und die oben genannte .json waehlen.
+echo  ============================================================
+echo.
+pause
+exit /b 0
+
+:fail_setup
+echo  FEHLER: Arbeitsordner konnte nicht angelegt werden.
+goto :fail_end
+:fail_uv
+echo  FEHLER: "uv" konnte nicht heruntergeladen werden (github.com erreichbar?).
+goto :fail_end
+:fail_extract
+echo  FEHLER: Abruf-Script konnte nicht entpackt werden. Datei bitte neu aus der Anwendung herunterladen.
+goto :fail_end
+:fail_python
+echo  FEHLER: Python konnte nicht bereitgestellt werden (Internetverbindung?).
+goto :fail_end
+:fail_browser
+echo  FEHLER: Chromium konnte nicht bereitgestellt werden (Internetverbindung?).
+goto :fail_end
+:fail_run
+echo.
+echo  Der Abruf ist fehlgeschlagen (Details siehe oben). Es wurde keine Ergebnisdatei erzeugt.
+goto :fail_end
+:fail_end
+call :cleanup
+echo.
+echo  Tipp: Fenster-Inhalt markieren und kopieren, um die Meldung weiterzugeben.
+echo.
+pause
+exit /b 1
+
+:cleanup
+if exist "%MB_WORK%" rmdir /s /q "%MB_WORK%"
+exit /b 0
+
+rem Ab hier folgt das Abruf-Script (wird nicht als Batch ausgefuehrt).
+</script>
+      <script type="text/plain" id="mbScmdbPyTpl">
+"""
+Materialbestand - Abruf der Rezeptdaten von scmdb.net
+=====================================================
+Wird automatisch von "scmdb-abgleich.cmd" gestartet (Button in der
+Anwendung: Verwaltung -> Vorlagen -> Quellen & Abgleich). Nicht von Hand
+bearbeiten noetig.
+
+Ablauf:
+1. Liest https://scmdb.net/data/versions.json und waehlt die NEUESTE
+   LIVE-Version. PTU-/Test-Staende werden grundsaetzlich uebersprungen.
+2. Laedt die Bauplan-Datei dieser Version
+   (crafting_blueprints-<version>.json).
+3. Prueft den Aufbau der Daten. Passt er nicht zum erwarteten Format,
+   bricht das Script mit einer klaren Meldung ab (keine halben Daten).
+4. Schreibt eine Ergebnisdatei "scmdb-abgleich_<version>_<datum>.json"
+   in den Ordner, in dem die .cmd-Datei liegt. Diese Datei wird in der
+   Anwendung unter "Ergebnisdatei auswaehlen" eingelesen.
+
+Die Daten werden NICHT veraendert, nur in ein schlankes Format
+uebertragen. Den eigentlichen Abgleich macht die Anwendung.
+
+Rueckgabewerte: 0 = ok, 2 = Fehler, 3 = direkter Abruf blockiert
+(dann startet die .cmd-Datei automatisch den Abruf ueber einen
+unsichtbaren Browser, Option --browser).
+"""
+
+import argparse
+import datetime
+import json
+import re
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+SCRIPT_VERSION = "1"
+FORMAT_ID = "mb-scmdb-abgleich"
+FORMAT_VERSION = 1
+BASE = "https://scmdb.net"
+VERSIONS_URLS = [BASE + "/data/versions.json", BASE + "/data/game-versions.json"]
+BLUEPRINT_FILE = "crafting_blueprints-{version}.json"
+MIN_EXPECTED_BLUEPRINTS = 500
+UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+      "(KHTML, like Gecko) Chrome/131.0 Safari/537.36")
+LIVE_RE = re.compile(r"^(\d+)\.(\d+)(?:\.(\d+))?-live\.(\d+)$", re.I)
+
+
+class NeedBrowser(Exception):
+    """Direkter Abruf wurde blockiert (z. B. Cloudflare-Pruefung)."""
+
+
+class DataError(Exception):
+    """Daten passen nicht zum erwarteten Aufbau."""
+
+
+def say(msg=""):
+    print(msg, flush=True)
+
+
+# ----------------------------------------------------------------------
+# Abruf
+# ----------------------------------------------------------------------
+def looks_like_html(text):
+    head = text.lstrip()[:200].lower()
+    return head.startswith("<!doctype") or head.startswith("<html") or "<head" in head
+
+
+def fetch_direct(url):
+    req = urllib.request.Request(url, headers={
+        "User-Agent": UA,
+        "Accept": "application/json,text/plain,*/*",
+        "Referer": BASE + "/?page=fab",
+    })
+    try:
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            body = resp.read().decode("utf-8")
+    except urllib.error.HTTPError as e:
+        if e.code in (403, 429, 503):
+            raise NeedBrowser(f"HTTP {e.code} bei {url}")
+        raise
+    if looks_like_html(body):
+        raise NeedBrowser(f"HTML statt Daten bei {url} (vermutlich Schutzseite)")
+    return json.loads(body)
+
+
+class BrowserFetcher:
+    """Laedt Dateien ueber einen unsichtbaren Chromium (Playwright) aus der
+    Seite scmdb.net heraus - nur genutzt, wenn der direkte Abruf
+    blockiert wird."""
+
+    def __enter__(self):
+        from playwright.sync_api import sync_playwright
+        self._pw = sync_playwright().start()
+        self._browser = self._pw.chromium.launch(headless=True)
+        self._page = self._browser.new_page(user_agent=UA)
+        say("  Oeffne scmdb.net im unsichtbaren Browser ...")
+        self._page.goto(BASE + "/?page=fab", wait_until="networkidle", timeout=90000)
+        self._page.wait_for_timeout(2000)
+        return self
+
+    def get(self, url):
+        text = self._page.evaluate(
+            "async (u) => { const r = await fetch(u, {cache: 'no-store'});"
+            " return r.ok ? await r.text() : '__HTTP_' + r.status; }", url)
+        if text.startswith("__HTTP_"):
+            raise DataError(f"Abruf fehlgeschlagen ({text[7:]}) bei {url}")
+        if looks_like_html(text):
+            raise DataError(f"HTML statt Daten bei {url}")
+        return json.loads(text)
+
+    def __exit__(self, *exc):
+        try:
+            self._browser.close()
+        finally:
+            self._pw.stop()
+
+
+# ----------------------------------------------------------------------
+# Versionswahl und Pruefung
+# ----------------------------------------------------------------------
+def pick_live_version(entries):
+    if not isinstance(entries, list) or not entries:
+        raise DataError("versions.json ist leer oder keine Liste.")
+    lives = []
+    for e in entries:
+        v = e.get("version") if isinstance(e, dict) else None
+        m = LIVE_RE.match(str(v or "").strip())
+        if m:
+            key = tuple(int(x or 0) for x in m.groups())
+            lives.append((key, str(v).strip()))
+    if not lives:
+        found = ", ".join(str(e.get("version")) for e in entries if isinstance(e, dict))
+        raise DataError(f"Keine LIVE-Version gefunden (vorhanden: {found}).")
+    lives.sort()
+    return lives[-1][1], [v for _, v in lives]
+
+
+def num(x, what):
+    if isinstance(x, bool) or not isinstance(x, (int, float)):
+        raise DataError(f"{what}: Zahl erwartet, gefunden {x!r}")
+    return x
+
+
+def convert(data, version):
+    if not isinstance(data, dict) or not isinstance(data.get("blueprints"), list):
+        raise DataError("Bauplan-Datei hat keinen Eintrag 'blueprints'.")
+    if str(data.get("version", version)).lower() != version.lower():
+        raise DataError(f"Bauplan-Datei meldet Version {data.get('version')!r}, erwartet {version!r}.")
+    out = []
+    skipped_no_name = 0
+    for i, bp in enumerate(data["blueprints"]):
+        where = f"Bauplan {i + 1}"
+        if not isinstance(bp, dict):
+            raise DataError(f"{where}: Objekt erwartet.")
+        tiers = bp.get("tiers")
+        if not isinstance(tiers, list) or not tiers:
+            raise DataError(f"{where} ({bp.get('tag')}): keine 'tiers'.")
+        name = bp.get("productName")
+        if not isinstance(name, str) or not name.strip():
+            skipped_no_name += 1
+            continue
+        slots = tiers[0].get("slots") if isinstance(tiers[0], dict) else None
+        if not isinstance(slots, list):
+            raise DataError(f"{where} ({name}): keine 'slots'.")
+        mats = []
+        alternatives = False
+        for s in slots:
+            opts = s.get("options") if isinstance(s, dict) else None
+            if not isinstance(opts, list) or not opts:
+                raise DataError(f"{where} ({name}): Slot ohne 'options'.")
+            if len(opts) > 1:
+                alternatives = True
+            o = opts[0]
+            kind = o.get("type")
+            if kind == "resource":
+                mname = o.get("resourceName")
+            elif kind == "item":
+                mname = o.get("itemName")
+            else:
+                raise DataError(f"{where} ({name}): unbekannter Zutat-Typ {kind!r}.")
+            if not isinstance(mname, str) or not mname.strip():
+                raise DataError(f"{where} ({name}): Zutat ohne Namen.")
+            mq = o.get("minQuality")
+            mats.append({
+                "name": mname,
+                "kind": kind,
+                "quantity": num(o.get("quantity"), f"{where} ({name}) Menge"),
+                "minQuality": num(mq, f"{where} ({name}) Qualitaet") if mq is not None else None,
+                "slot": s.get("name"),
+            })
+        out.append({
+            "name": name,
+            "tag": bp.get("tag"),
+            "gear": bp.get("gear"),
+            "type": bp.get("type"),
+            "subtype": bp.get("subtype"),
+            "manufacturer": bp.get("manufacturer"),
+            "craftTime": tiers[0].get("craftTimeSeconds"),
+            "tiers": len(tiers),
+            "alternatives": alternatives,
+            "materials": mats,
+        })
+    if len(out) < MIN_EXPECTED_BLUEPRINTS:
+        raise DataError(f"Nur {len(out)} Bauplaene gefunden (erwartet mindestens "
+                        f"{MIN_EXPECTED_BLUEPRINTS}) - Daten vermutlich unvollstaendig.")
+    return out, skipped_no_name
+
+
+# ----------------------------------------------------------------------
+def run(get, out_dir):
+    say("Schritt 1/3: Verfuegbare Spielversionen abrufen ...")
+    entries, last_err = None, None
+    for url in VERSIONS_URLS:
+        try:
+            entries = get(url)
+            break
+        except (NeedBrowser, KeyboardInterrupt):
+            raise
+        except Exception as e:  # naechste Quelle versuchen
+            last_err = e
+    if entries is None:
+        raise DataError(f"Versionsliste nicht abrufbar: {last_err}")
+    version, all_live = pick_live_version(entries)
+    say(f"  LIVE-Versionen bei scmdb.net: {', '.join(all_live)}")
+    say(f"  -> verwendet: {version}  (PTU-Staende werden ignoriert)")
+
+    say("Schritt 2/3: Bauplaene abrufen ...")
+    data = get(BASE + "/data/" + BLUEPRINT_FILE.format(version=version))
+
+    say("Schritt 3/3: Daten pruefen und Ergebnisdatei schreiben ...")
+    blueprints, skipped = convert(data, version)
+    result = {
+        "format": FORMAT_ID,
+        "formatVersion": FORMAT_VERSION,
+        "scriptVersion": SCRIPT_VERSION,
+        "source": "scmdb.net",
+        "gameVersion": version,
+        "fetchedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+        "counts": {"blueprints": len(blueprints), "skippedWithoutName": skipped},
+        "blueprints": blueprints,
+    }
+    safe_version = re.sub(r"[^0-9A-Za-z._-]", "_", version)
+    target = Path(out_dir) / f"scmdb-abgleich_{safe_version}_{time.strftime('%Y-%m-%d')}.json"
+    target.write_text(json.dumps(result, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    say()
+    say(f"  {len(blueprints)} Bauplaene uebernommen ({skipped} ohne Namen uebersprungen).")
+    say(f"  Ergebnisdatei: {target}")
+    return target
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", default=".", help="Zielordner fuer die Ergebnisdatei")
+    ap.add_argument("--browser", action="store_true", help="Abruf ueber unsichtbaren Browser")
+    args = ap.parse_args()
+    out_dir = Path(args.out.strip().strip('"'))
+    if not out_dir.is_dir():
+        say(f"FEHLER: Zielordner nicht gefunden: {out_dir}")
+        return 2
+    try:
+        if args.browser:
+            with BrowserFetcher() as bf:
+                run(bf.get, out_dir)
+        else:
+            run(fetch_direct, out_dir)
+        return 0
+    except NeedBrowser as e:
+        say(f"  Direkter Abruf blockiert: {e}")
+        return 3
+    except DataError as e:
+        say()
+        say("FEHLER - die Daten von scmdb.net passen nicht zum erwarteten Aufbau:")
+        say(f"  {e}")
+        say("Es wurde KEINE Ergebnisdatei geschrieben. Bitte diese Meldung an Claude weitergeben;")
+        say("vermutlich hat scmdb.net das Datenformat geaendert und das Script muss angepasst werden.")
+        return 2
+    except urllib.error.HTTPError as e:
+        say()
+        say(f"FEHLER: scmdb.net meldet HTTP {e.code} fuer {e.url}")
+        if e.code == 404:
+            say("Die Datei gibt es dort nicht (mehr) - vermutlich hat scmdb.net den Ablageort geaendert.")
+            say("Bitte diese Meldung an Claude weitergeben.")
+        else:
+            say("Bitte spaeter erneut versuchen.")
+        return 2
+    except Exception as e:  # Netzwerk o. ae.
+        say()
+        say(f"FEHLER beim Abruf: {type(e).__name__}: {e}")
+        say("Bitte Internetverbindung pruefen und erneut versuchen.")
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+</script>
     </section>
     </div>
   </details>
@@ -4450,6 +4911,88 @@ const I18N = {
   "tpl_step_5": "Bericht prüfen, dann die erzeugte projekt-vorlagen-import_abgleich_….txt unter „Importieren“ einlesen. Gleichnamige Vorlagen behalten ihre ID.",
   "btn_abgleich_skript_herunterladen": "⇩ Abgleich-Script herunterladen",
   "hint_tpl_sources_options": "Optionen des Abgleichs: --nur-ergaenzen (vorhandene Mengen nie ändern), --neue-rezepte (Rezepte, die es nur bei scmdb gibt, mit aufnehmen).",
+  "panel_scmdb_auto": "Automatischer Abgleich mit scmdb.net",
+  "hint_scmdb_auto": "Gleicht die Rezept-Vorlagen mit der neuesten LIVE-Version von scmdb.net ab (PTU-Stände werden nie verwendet). Nichts wird gespeichert, bevor du die Vorschau geprüft und auf „Übernehmen“ geklickt hast. Wikelo-Angebote sind nicht betroffen.",
+  "scmdb_step_1": "Vorher sichern: Daten & Sicherung → „Vollständige Sicherung herunterladen“.",
+  "scmdb_step_2": "„Abgleich-Paket herunterladen“ und die Datei scmdb-abgleich.cmd per Doppelklick starten. Sie lädt die Daten und legt eine Ergebnisdatei (scmdb-abgleich_….json) im selben Ordner ab.",
+  "scmdb_step_3": "„Ergebnisdatei auswählen“ und die Vorschau prüfen. Einzelne Änderungen lassen sich ab- oder anwählen.",
+  "scmdb_step_4": "„Übernehmen“ (zweimal klicken). Vorher wird automatisch gesichert; rückgängig über „Vorherige Version wiederherstellen“ unter Importieren.",
+  "btn_scmdb_paket": "⇩ Abgleich-Paket herunterladen",
+  "btn_scmdb_ergebnis": "Ergebnisdatei auswählen …",
+  "scmdb_manual_summary": "Manueller Weg (bisherige Scripts)",
+  "scmdb_msg_paket_geladen": "Paket heruntergeladen. Bitte scmdb-abgleich.cmd im Download-Ordner per Doppelklick starten.",
+  "scmdb_msg_vergleiche": "Vergleiche mit dem aktuellen Stand …",
+  "scmdb_msg_vorschau_bereit": "Vorschau bereit – bitte prüfen. Es wurde noch nichts gespeichert.",
+  "scmdb_msg_keine_aenderungen": "Keine Änderungen nötig – die Vorlagen entsprechen bereits scmdb.net.",
+  "scmdb_msg_verworfen": "Vorschau verworfen. Es wurde nichts geändert.",
+  "scmdb_msg_zwischenzeitlich_geaendert": "Die Vorlagen wurden zwischenzeitlich an anderer Stelle geändert. Die Vorschau wurde neu berechnet – bitte erneut prüfen. Es wurde nichts gespeichert.",
+  "scmdb_msg_speichern_fehlgeschlagen": "Speichern fehlgeschlagen – es wurde nichts geändert. Bitte Verbindung prüfen und erneut versuchen.",
+  "scmdb_msg_uebernommen": "Übernommen: {ren} umbenannt, {neu} neue Rezepte, {mengen} Mengen, {mat} Material-Änderungen, {q} Mindestqualitäten, {kat} Katalog-Einträge. Sicherung wurde heruntergeladen.",
+  "scmdb_msg_katalog_fehler": "Achtung: Die Katalog-Ergänzung konnte nicht vollständig gespeichert werden.",
+  "scmdb_err_kein_json": "Die Datei ist keine gültige Ergebnisdatei (kein JSON).",
+  "scmdb_err_format": "Die Datei ist keine Ergebnisdatei des Abgleich-Pakets (scmdb-abgleich_….json).",
+  "scmdb_err_format_version": "Unbekannte Formatversion ({v}). Bitte das Abgleich-Paket neu herunterladen.",
+  "scmdb_err_nicht_live": "Die Datei enthält keine LIVE-Daten ({v}). PTU-Stände werden nicht übernommen.",
+  "scmdb_err_leer": "Die Ergebnisdatei enthält keine Baupläne.",
+  "scmdb_err_eintrag": "Die Ergebnisdatei ist beschädigt (Eintrag {n}).",
+  "scmdb_label_quelle": "Quelle",
+  "scmdb_label_abgerufen": "abgerufen",
+  "scmdb_label_umfang": "Vorlagen im Bestand: {tpl} · Rezepte bei scmdb.net: {rec}",
+  "scmdb_tooltip_alle": "Alle Einträge dieser Gruppe an-/abwählen",
+  "scmdb_tooltip_uebernehmen": "Zum Übernehmen von {n} Änderungen erneut klicken",
+  "scmdb_grp_rename": "Umbenannt",
+  "scmdb_grp_new_recipe": "Neue Rezepte",
+  "scmdb_grp_qty_update": "Geänderte Mengen",
+  "scmdb_grp_qty_fill": "Fehlende Mengen ergänzen",
+  "scmdb_grp_mat_add": "Fehlende Materialien ergänzen",
+  "scmdb_grp_q_fill": "Mindestqualität ergänzen",
+  "scmdb_grp_q_diff": "Mindestqualität weicht ab",
+  "scmdb_grp_mat_remove": "Material nur in der Vorlage",
+  "scmdb_grp_catalog": "Neu für den Katalog",
+  "scmdb_grp_ambiguous": "Mehrdeutig bei scmdb.net (nicht übernommen)",
+  "scmdb_grp_alternatives": "Rezepte mit Alternativen",
+  "scmdb_grp_variants_covered": "Varianten, bereits abgedeckt",
+  "scmdb_grp_not_in_scmdb": "Vorlagen ohne Gegenstück bei scmdb.net",
+  "scmdb_grp_hint_rename": "Die Vorlage gibt es bei scmdb.net nicht mehr unter diesem Namen, aber genau ein neues Rezept mit identischen Zutaten und Mengen. Die Vorlage wird umbenannt und behält ihre Verknüpfung zu Projekten.",
+  "scmdb_grp_hint_new_recipe": "Rezepte, die es bei scmdb.net gibt, aber noch nicht als Vorlage. Farbvarianten mit gleichen Zutaten werden wie bisher zu einer Vorlage zusammengefasst. Die Kategorie kann angepasst werden.",
+  "scmdb_grp_hint_qty_update": "Die Menge bei scmdb.net weicht von der Vorlage ab.",
+  "scmdb_grp_hint_qty_fill": "Die Vorlage hat für dieses Material noch keine Menge.",
+  "scmdb_grp_hint_mat_add": "scmdb.net führt ein Material, das in der Vorlage fehlt.",
+  "scmdb_grp_hint_q_fill": "scmdb.net nennt eine Mindestqualität, die Vorlage noch keine. Vorhandene Werte werden hier nie überschrieben.",
+  "scmdb_grp_hint_q_diff": "Vorlage und scmdb.net nennen unterschiedliche Mindestqualitäten. Standardmäßig nicht angehakt, da eigene Werte gewollt sein können.",
+  "scmdb_grp_hint_mat_remove": "Das Material steht in der Vorlage, aber nicht bei scmdb.net. Angehakt wird es aus der Vorlage entfernt – standardmäßig nicht angehakt.",
+  "scmdb_grp_hint_catalog": "Materialien aus übernommenen Änderungen, die noch in keinem Katalog stehen. Ressourcen (in SCU gemessen) gehören in den Materialkatalog, Gegenstände (stückweise) in den Sammelobjekt-Katalog.",
+  "scmdb_grp_hint_ambiguous": "scmdb.net führt unter diesem Namen mehrere Baupläne mit unterschiedlichen Zutaten. Bitte bei Bedarf von Hand prüfen.",
+  "scmdb_grp_hint_alternatives": "Bei diesen Rezepten gibt es für einen Platz mehrere mögliche Zutaten. Übernommen wird jeweils die erste.",
+  "scmdb_grp_hint_variants_covered": "Farb-/Designvarianten, die über eine bestehende Vorlage abgedeckt sind (gleiche Zutaten). Nur zur Information.",
+  "scmdb_grp_hint_not_in_scmdb": "Diese Vorlagen findet der Abgleich bei scmdb.net nicht (umbenannt, entfernt oder dort ohne Namen). Sie bleiben unverändert erhalten.",
+  "scmdb_col_material": "Material",
+  "scmdb_col_rezept": "Rezept",
+  "scmdb_col_katalog": "Katalog",
+  "scmdb_col_zutaten": "Zutaten",
+  "scmdb_col_bisher": "Bisher",
+  "scmdb_col_neu": "Neu",
+  "scmdb_col_hinweis": "Hinweis",
+  "scmdb_col_gruppe": "Gruppe",
+  "scmdb_col_uebernehmen": "Übernehmen",
+  "scmdb_opt_materialkatalog": "Materialkatalog",
+  "scmdb_opt_sammelkatalog": "Sammelobjekt-Katalog",
+  "scmdb_btn_uebernehmen": "Übernehmen",
+  "scmdb_btn_bericht": "Bericht als CSV",
+  "scmdb_btn_verwerfen": "Verwerfen",
+  "scmdb_ja": "ja",
+  "scmdb_nein": "nein",
+  "scmdb_note_varianten": "{n} unterschiedliche Baupläne unter diesem Namen",
+  "scmdb_note_varianten_neu": "{n} unterschiedliche Baupläne, keine passende Vorlage",
+  "scmdb_note_alternativen": "Platz mit Alternativen – erste Zutat übernommen",
+  "scmdb_note_bei_scmdb_als": "bei scmdb als „{name}“",
+  "scmdb_note_doppelt": "Material steht doppelt in der Vorlage",
+  "scmdb_note_summe": "Summe mehrerer Plätze",
+  "scmdb_note_ressource": "Ressource (SCU)",
+  "scmdb_note_gegenstand": "Gegenstand (Stück)",
+  "scmdb_note_abgedeckt_durch": "abgedeckt durch „{name}“",
+  "scmdb_note_inkl_varianten": "inkl. {n} Varianten: {names}",
+  "scmdb_note_gleiche_zutaten": "gleiche Zutaten und Mengen",
   "admin_group_konto": "👤 Mein Konto",
   "admin_group_organisation": "🏢 Organisation",
   "admin_group_benutzer": "👥 Benutzer",
@@ -5554,6 +6097,88 @@ const I18N = {
   "tpl_step_5": "Check the report, then import the generated projekt-vorlagen-import_abgleich_….txt under \"Import\". Templates with the same name keep their ID.",
   "btn_abgleich_skript_herunterladen": "⇩ Download comparison script",
   "hint_tpl_sources_options": "Comparison options: --nur-ergaenzen (never change existing quantities), --neue-rezepte (also add recipes that only exist on scmdb).",
+  "panel_scmdb_auto": "Automatic comparison with scmdb.net",
+  "hint_scmdb_auto": "Compares the recipe templates with the latest LIVE version on scmdb.net (PTU builds are never used). Nothing is saved before you have checked the preview and clicked “Apply”. Wikelo offers are not affected.",
+  "scmdb_step_1": "Back up first: Data & backup → “Download full backup”.",
+  "scmdb_step_2": "“Download comparison package” and double-click scmdb-abgleich.cmd. It fetches the data and saves a result file (scmdb-abgleich_….json) in the same folder.",
+  "scmdb_step_3": "“Select result file” and check the preview. Individual changes can be ticked or unticked.",
+  "scmdb_step_4": "“Apply” (click twice). A backup is made automatically; undo via “Restore previous version” under Import.",
+  "btn_scmdb_paket": "⇩ Download comparison package",
+  "btn_scmdb_ergebnis": "Select result file …",
+  "scmdb_manual_summary": "Manual method (previous scripts)",
+  "scmdb_msg_paket_geladen": "Package downloaded. Please double-click scmdb-abgleich.cmd in your downloads folder.",
+  "scmdb_msg_vergleiche": "Comparing with the current data …",
+  "scmdb_msg_vorschau_bereit": "Preview ready – please check. Nothing has been saved yet.",
+  "scmdb_msg_keine_aenderungen": "No changes needed – the templates already match scmdb.net.",
+  "scmdb_msg_verworfen": "Preview discarded. Nothing was changed.",
+  "scmdb_msg_zwischenzeitlich_geaendert": "The templates were changed elsewhere in the meantime. The preview has been recalculated – please check again. Nothing was saved.",
+  "scmdb_msg_speichern_fehlgeschlagen": "Saving failed – nothing was changed. Please check the connection and try again.",
+  "scmdb_msg_uebernommen": "Applied: {ren} renamed, {neu} new recipes, {mengen} quantities, {mat} material changes, {q} minimum qualities, {kat} catalog entries. A backup was downloaded.",
+  "scmdb_msg_katalog_fehler": "Warning: the catalog additions could not be saved completely.",
+  "scmdb_err_kein_json": "The file is not a valid result file (not JSON).",
+  "scmdb_err_format": "The file is not a result file of the comparison package (scmdb-abgleich_….json).",
+  "scmdb_err_format_version": "Unknown format version ({v}). Please download the comparison package again.",
+  "scmdb_err_nicht_live": "The file does not contain LIVE data ({v}). PTU builds are not accepted.",
+  "scmdb_err_leer": "The result file contains no blueprints.",
+  "scmdb_err_eintrag": "The result file is damaged (entry {n}).",
+  "scmdb_label_quelle": "Source",
+  "scmdb_label_abgerufen": "fetched",
+  "scmdb_label_umfang": "Templates in stock: {tpl} · Recipes on scmdb.net: {rec}",
+  "scmdb_tooltip_alle": "Tick/untick all entries of this group",
+  "scmdb_tooltip_uebernehmen": "Click again to apply {n} changes",
+  "scmdb_grp_rename": "Renamed",
+  "scmdb_grp_new_recipe": "New recipes",
+  "scmdb_grp_qty_update": "Changed quantities",
+  "scmdb_grp_qty_fill": "Fill in missing quantities",
+  "scmdb_grp_mat_add": "Add missing materials",
+  "scmdb_grp_q_fill": "Add minimum quality",
+  "scmdb_grp_q_diff": "Minimum quality differs",
+  "scmdb_grp_mat_remove": "Material only in the template",
+  "scmdb_grp_catalog": "New for the catalog",
+  "scmdb_grp_ambiguous": "Ambiguous on scmdb.net (not applied)",
+  "scmdb_grp_alternatives": "Recipes with alternatives",
+  "scmdb_grp_variants_covered": "Variants already covered",
+  "scmdb_grp_not_in_scmdb": "Templates without a match on scmdb.net",
+  "scmdb_grp_hint_rename": "This template no longer exists on scmdb.net under this name, but exactly one new recipe has identical ingredients and quantities. The template is renamed and keeps its link to projects.",
+  "scmdb_grp_hint_new_recipe": "Recipes that exist on scmdb.net but not yet as a template. Colour variants with the same ingredients are combined into one template as before. The category can be adjusted.",
+  "scmdb_grp_hint_qty_update": "The quantity on scmdb.net differs from the template.",
+  "scmdb_grp_hint_qty_fill": "The template has no quantity for this material yet.",
+  "scmdb_grp_hint_mat_add": "scmdb.net lists a material that is missing in the template.",
+  "scmdb_grp_hint_q_fill": "scmdb.net states a minimum quality, the template none yet. Existing values are never overwritten here.",
+  "scmdb_grp_hint_q_diff": "Template and scmdb.net state different minimum qualities. Unticked by default, as your own values may be intended.",
+  "scmdb_grp_hint_mat_remove": "The material is in the template but not on scmdb.net. If ticked it is removed from the template – unticked by default.",
+  "scmdb_grp_hint_catalog": "Materials from applied changes that are not in any catalog yet. Resources (measured in SCU) belong in the material catalog, items (counted) in the collectibles catalog.",
+  "scmdb_grp_hint_ambiguous": "scmdb.net lists several blueprints with different ingredients under this name. Please check manually if needed.",
+  "scmdb_grp_hint_alternatives": "These recipes offer several possible ingredients for one slot. The first one is used.",
+  "scmdb_grp_hint_variants_covered": "Colour/design variants covered by an existing template (same ingredients). For information only.",
+  "scmdb_grp_hint_not_in_scmdb": "The comparison cannot find these templates on scmdb.net (renamed, removed or unnamed there). They remain unchanged.",
+  "scmdb_col_material": "Material",
+  "scmdb_col_rezept": "Recipe",
+  "scmdb_col_katalog": "Catalog",
+  "scmdb_col_zutaten": "Ingredients",
+  "scmdb_col_bisher": "Before",
+  "scmdb_col_neu": "New",
+  "scmdb_col_hinweis": "Note",
+  "scmdb_col_gruppe": "Group",
+  "scmdb_col_uebernehmen": "Apply",
+  "scmdb_opt_materialkatalog": "Material catalog",
+  "scmdb_opt_sammelkatalog": "Collectibles catalog",
+  "scmdb_btn_uebernehmen": "Apply",
+  "scmdb_btn_bericht": "Report as CSV",
+  "scmdb_btn_verwerfen": "Discard",
+  "scmdb_ja": "yes",
+  "scmdb_nein": "no",
+  "scmdb_note_varianten": "{n} different blueprints under this name",
+  "scmdb_note_varianten_neu": "{n} different blueprints, no matching template",
+  "scmdb_note_alternativen": "slot with alternatives – first ingredient used",
+  "scmdb_note_bei_scmdb_als": "on scmdb as “{name}”",
+  "scmdb_note_doppelt": "material listed twice in the template",
+  "scmdb_note_summe": "sum of several slots",
+  "scmdb_note_ressource": "resource (SCU)",
+  "scmdb_note_gegenstand": "item (pieces)",
+  "scmdb_note_abgedeckt_durch": "covered by “{name}”",
+  "scmdb_note_inkl_varianten": "incl. {n} variants: {names}",
+  "scmdb_note_gleiche_zutaten": "same ingredients and quantities",
   "admin_group_konto": "👤 My account",
   "admin_group_organisation": "🏢 Organization",
   "admin_group_benutzer": "👥 Users",
@@ -6658,6 +7283,88 @@ const I18N = {
   "tpl_step_5": "Vérifier le rapport, puis importer le fichier projekt-vorlagen-import_abgleich_….txt sous « Importer ». Les modèles de même nom gardent leur ID.",
   "btn_abgleich_skript_herunterladen": "⇩ Télécharger le script de comparaison",
   "hint_tpl_sources_options": "Options : --nur-ergaenzen (ne jamais modifier les quantités existantes), --neue-rezepte (ajouter aussi les recettes présentes uniquement sur scmdb).",
+  "panel_scmdb_auto": "Comparaison automatique avec scmdb.net",
+  "hint_scmdb_auto": "Compare les modèles de recettes avec la dernière version LIVE de scmdb.net (les versions PTU ne sont jamais utilisées). Rien n’est enregistré avant que vous ayez vérifié l’aperçu et cliqué sur « Appliquer ». Les offres Wikelo ne sont pas concernées.",
+  "scmdb_step_1": "Sauvegarder d’abord : Données & sauvegarde → « Télécharger la sauvegarde complète ».",
+  "scmdb_step_2": "« Télécharger le paquet de comparaison » puis double-cliquer sur scmdb-abgleich.cmd. Il récupère les données et enregistre un fichier de résultat (scmdb-abgleich_….json) dans le même dossier.",
+  "scmdb_step_3": "« Choisir le fichier de résultat » et vérifier l’aperçu. Chaque modification peut être cochée ou décochée.",
+  "scmdb_step_4": "« Appliquer » (cliquer deux fois). Une sauvegarde est faite automatiquement ; annulation via « Restaurer la version précédente » sous Importer.",
+  "btn_scmdb_paket": "⇩ Télécharger le paquet de comparaison",
+  "btn_scmdb_ergebnis": "Choisir le fichier de résultat …",
+  "scmdb_manual_summary": "Méthode manuelle (anciens scripts)",
+  "scmdb_msg_paket_geladen": "Paquet téléchargé. Double-cliquez sur scmdb-abgleich.cmd dans le dossier de téléchargement.",
+  "scmdb_msg_vergleiche": "Comparaison avec l’état actuel …",
+  "scmdb_msg_vorschau_bereit": "Aperçu prêt – veuillez vérifier. Rien n’a encore été enregistré.",
+  "scmdb_msg_keine_aenderungen": "Aucune modification nécessaire – les modèles correspondent déjà à scmdb.net.",
+  "scmdb_msg_verworfen": "Aperçu abandonné. Rien n’a été modifié.",
+  "scmdb_msg_zwischenzeitlich_geaendert": "Les modèles ont été modifiés ailleurs entre-temps. L’aperçu a été recalculé – veuillez vérifier à nouveau. Rien n’a été enregistré.",
+  "scmdb_msg_speichern_fehlgeschlagen": "Échec de l’enregistrement – rien n’a été modifié. Vérifiez la connexion et réessayez.",
+  "scmdb_msg_uebernommen": "Appliqué : {ren} renommés, {neu} nouvelles recettes, {mengen} quantités, {mat} modifications de matériaux, {q} qualités minimales, {kat} entrées de catalogue. Une sauvegarde a été téléchargée.",
+  "scmdb_msg_katalog_fehler": "Attention : les ajouts au catalogue n’ont pas pu être entièrement enregistrés.",
+  "scmdb_err_kein_json": "Le fichier n’est pas un fichier de résultat valide (pas de JSON).",
+  "scmdb_err_format": "Le fichier n’est pas un fichier de résultat du paquet de comparaison (scmdb-abgleich_….json).",
+  "scmdb_err_format_version": "Version de format inconnue ({v}). Veuillez télécharger à nouveau le paquet.",
+  "scmdb_err_nicht_live": "Le fichier ne contient pas de données LIVE ({v}). Les versions PTU ne sont pas acceptées.",
+  "scmdb_err_leer": "Le fichier de résultat ne contient aucun plan.",
+  "scmdb_err_eintrag": "Le fichier de résultat est endommagé (entrée {n}).",
+  "scmdb_label_quelle": "Source",
+  "scmdb_label_abgerufen": "récupéré",
+  "scmdb_label_umfang": "Modèles existants : {tpl} · Recettes sur scmdb.net : {rec}",
+  "scmdb_tooltip_alle": "Cocher/décocher toutes les entrées de ce groupe",
+  "scmdb_tooltip_uebernehmen": "Cliquer à nouveau pour appliquer {n} modifications",
+  "scmdb_grp_rename": "Renommés",
+  "scmdb_grp_new_recipe": "Nouvelles recettes",
+  "scmdb_grp_qty_update": "Quantités modifiées",
+  "scmdb_grp_qty_fill": "Compléter les quantités manquantes",
+  "scmdb_grp_mat_add": "Ajouter les matériaux manquants",
+  "scmdb_grp_q_fill": "Ajouter la qualité minimale",
+  "scmdb_grp_q_diff": "Qualité minimale différente",
+  "scmdb_grp_mat_remove": "Matériau uniquement dans le modèle",
+  "scmdb_grp_catalog": "Nouveau pour le catalogue",
+  "scmdb_grp_ambiguous": "Ambigu sur scmdb.net (non appliqué)",
+  "scmdb_grp_alternatives": "Recettes avec alternatives",
+  "scmdb_grp_variants_covered": "Variantes déjà couvertes",
+  "scmdb_grp_not_in_scmdb": "Modèles sans correspondance sur scmdb.net",
+  "scmdb_grp_hint_rename": "Ce modèle n’existe plus sous ce nom sur scmdb.net, mais exactement une nouvelle recette a les mêmes ingrédients et quantités. Le modèle est renommé et garde son lien avec les projets.",
+  "scmdb_grp_hint_new_recipe": "Recettes présentes sur scmdb.net mais pas encore comme modèle. Les variantes de couleur aux mêmes ingrédients sont regroupées en un modèle, comme avant. La catégorie peut être modifiée.",
+  "scmdb_grp_hint_qty_update": "La quantité sur scmdb.net diffère du modèle.",
+  "scmdb_grp_hint_qty_fill": "Le modèle n’a pas encore de quantité pour ce matériau.",
+  "scmdb_grp_hint_mat_add": "scmdb.net indique un matériau absent du modèle.",
+  "scmdb_grp_hint_q_fill": "scmdb.net indique une qualité minimale, le modèle aucune. Les valeurs existantes ne sont jamais écrasées ici.",
+  "scmdb_grp_hint_q_diff": "Le modèle et scmdb.net indiquent des qualités minimales différentes. Décoché par défaut, vos propres valeurs pouvant être voulues.",
+  "scmdb_grp_hint_mat_remove": "Le matériau figure dans le modèle mais pas sur scmdb.net. Coché, il est retiré du modèle – décoché par défaut.",
+  "scmdb_grp_hint_catalog": "Matériaux issus des modifications appliquées qui ne figurent dans aucun catalogue. Les ressources (en SCU) vont dans le catalogue des matériaux, les objets (à l’unité) dans celui des objets de collection.",
+  "scmdb_grp_hint_ambiguous": "scmdb.net indique plusieurs plans aux ingrédients différents sous ce nom. À vérifier manuellement si nécessaire.",
+  "scmdb_grp_hint_alternatives": "Ces recettes proposent plusieurs ingrédients possibles pour un emplacement. Le premier est utilisé.",
+  "scmdb_grp_hint_variants_covered": "Variantes de couleur/design couvertes par un modèle existant (mêmes ingrédients). Pour information.",
+  "scmdb_grp_hint_not_in_scmdb": "La comparaison ne trouve pas ces modèles sur scmdb.net (renommés, supprimés ou sans nom là-bas). Ils restent inchangés.",
+  "scmdb_col_material": "Matériau",
+  "scmdb_col_rezept": "Recette",
+  "scmdb_col_katalog": "Catalogue",
+  "scmdb_col_zutaten": "Ingrédients",
+  "scmdb_col_bisher": "Avant",
+  "scmdb_col_neu": "Nouveau",
+  "scmdb_col_hinweis": "Remarque",
+  "scmdb_col_gruppe": "Groupe",
+  "scmdb_col_uebernehmen": "Appliquer",
+  "scmdb_opt_materialkatalog": "Catalogue des matériaux",
+  "scmdb_opt_sammelkatalog": "Catalogue des objets de collection",
+  "scmdb_btn_uebernehmen": "Appliquer",
+  "scmdb_btn_bericht": "Rapport en CSV",
+  "scmdb_btn_verwerfen": "Abandonner",
+  "scmdb_ja": "oui",
+  "scmdb_nein": "non",
+  "scmdb_note_varianten": "{n} plans différents sous ce nom",
+  "scmdb_note_varianten_neu": "{n} plans différents, aucun modèle correspondant",
+  "scmdb_note_alternativen": "emplacement avec alternatives – premier ingrédient utilisé",
+  "scmdb_note_bei_scmdb_als": "sur scmdb : « {name} »",
+  "scmdb_note_doppelt": "matériau présent deux fois dans le modèle",
+  "scmdb_note_summe": "somme de plusieurs emplacements",
+  "scmdb_note_ressource": "ressource (SCU)",
+  "scmdb_note_gegenstand": "objet (pièces)",
+  "scmdb_note_abgedeckt_durch": "couvert par « {name} »",
+  "scmdb_note_inkl_varianten": "dont {n} variantes : {names}",
+  "scmdb_note_gleiche_zutaten": "mêmes ingrédients et quantités",
   "admin_group_konto": "👤 Mon compte",
   "admin_group_organisation": "🏢 Organisation",
   "admin_group_benutzer": "👥 Utilisateurs",
@@ -23228,6 +23935,704 @@ def main():
 if __name__ == "__main__":
     main()
 `;
+
+// ============================================================
+// Automatischer Vorlagen-Abgleich mit scmdb.net (ab v0.151)
+// ------------------------------------------------------------
+// Ablauf: Button erzeugt "scmdb-abgleich.cmd" (Batch + eingebettetes
+// Python-Script, siehe <script type="text/plain"> weiter oben im HTML).
+// Das Script holt lokal die Bauplan-Daten der NEUESTEN LIVE-Version von
+// scmdb.net und schreibt eine Ergebnisdatei (Format
+// "mb-scmdb-abgleich"). Diese wird hier eingelesen, gegen den AKTUELLEN
+// Datenbankstand der Rezept-Vorlagen verglichen und als Vorschau mit
+// einzeln abwaehlbaren Aenderungen angezeigt. Gespeichert wird erst nach
+// "Uebernehmen" (vorher Sicherung). Wikelo-Angebote sind nicht betroffen.
+// Nutzerwunsch vom 11. Dezember 2026; PTU-Daten werden bewusst abgelehnt.
+// ============================================================
+const SCMDB_RESULT_FORMAT = 'mb-scmdb-abgleich';
+const SCMDB_RESULT_FORMAT_VERSIONS = [1];
+// scmdb.net-Schreibweise -> Katalog-Schreibweise (wie bei den UEX-Preisen)
+const SCMDB_MATERIAL_ALIASES = { 'quantainium': 'quantanium' };
+// Gruppen der Vorschau in Anzeige-Reihenfolge. on = standardmaessig
+// angehakt; info = reine Information, nichts zu uebernehmen.
+const SCMDB_DIFF_GROUPS = [
+  { id:'rename',       on:true  },
+  { id:'new_recipe',   on:true  },
+  { id:'qty_update',   on:true  },
+  { id:'qty_fill',     on:true  },
+  { id:'mat_add',      on:true  },
+  { id:'q_fill',       on:true  },
+  { id:'q_diff',       on:false },
+  { id:'mat_remove',   on:false },
+  { id:'catalog',      on:true  },
+  { id:'ambiguous',    info:true },
+  { id:'alternatives', info:true },
+  { id:'variants_covered', info:true },
+  { id:'not_in_scmdb', info:true }
+];
+// Gleiche Schluesselwort-Heuristik wie im bisherigen Scraping-Script --
+// nur Rueckfallebene, falls sich aus den vorhandenen Vorlagen keine
+// Kategorie fuer diese Art Gegenstand ableiten laesst.
+const SCMDB_KEYWORD_CATEGORIES = [
+  [['magazine', 'mag', 'ammo', 'ballistic'], 'Waffen'],
+  [['rifle', 'pistol', 'smg', 'shotgun', 'sniper'], 'Waffen'],
+  [['helmet', 'armor', 'undersuit', 'backpack'], 'Rüstung'],
+  [['ship', 'component', 'shield', 'cooler', 'powerplant', 'quantum', 'propulsor', 'thruster'], 'Schiffskomponenten'],
+  [['medpen', 'medical', 'healing'], 'Medizin'],
+  [['tool', 'multitool'], 'Werkzeuge']
+];
+
+function scmdbCleanName(s){
+  return String(s == null ? '' : s).replace(/ /g, ' ').replace(/\s+/g, ' ').trim();
+}
+function scmdbMaterialKey(name){
+  const k = String(canonicalMaterialName(scmdbCleanName(name)) || '').toLowerCase();
+  return SCMDB_MATERIAL_ALIASES[k] || k;
+}
+function scmdbBaseKey(key){ return key.replace(/\s*\([^)]*\)\s*$/, '').trim(); }
+function scmdbRound(x){ return Math.round(x * 1e6) / 1e6; }
+function scmdbNumEq(a, b){ return Math.abs(Number(a) - Number(b)) < 1e-9; }
+// scmdb fuehrt "keine Anforderung" als 0 oder 1 -- beides gilt als leer.
+function scmdbQuality(q){ return (typeof q === 'number' && q > 1) ? q : null; }
+
+// Prueft die eingelesene Ergebnisdatei. Liefert einen Fehlertext oder null.
+function validateScmdbResult(obj){
+  if(!obj || typeof obj !== 'object') return t('scmdb_err_kein_json');
+  if(obj.format !== SCMDB_RESULT_FORMAT) return t('scmdb_err_format');
+  if(!SCMDB_RESULT_FORMAT_VERSIONS.includes(obj.formatVersion)) return t('scmdb_err_format_version').replace('{v}', String(obj.formatVersion));
+  if(typeof obj.gameVersion !== 'string' || !/-live\./i.test(obj.gameVersion)) return t('scmdb_err_nicht_live').replace('{v}', String(obj.gameVersion));
+  if(!Array.isArray(obj.blueprints) || obj.blueprints.length === 0) return t('scmdb_err_leer');
+  for(let i=0;i<obj.blueprints.length;i++){
+    const bp = obj.blueprints[i];
+    const bad = !bp || typeof bp.name !== 'string' || !Array.isArray(bp.materials) ||
+      bp.materials.some(m=>!m || typeof m.name !== 'string' || !m.name.trim() ||
+        (m.kind !== 'resource' && m.kind !== 'item') || typeof m.quantity !== 'number' || !isFinite(m.quantity));
+    if(bad) return t('scmdb_err_eintrag').replace('{n}', String(i+1));
+  }
+  return null;
+}
+
+// Fasst die Bauplaene nach (normalisiertem) Namen zusammen. Gleicher Name
+// mit identischen Zutaten (z. B. zwei Bauplaene fuer dieselbe Farbvariante)
+// -> ein Rezept; gleicher Name mit UNTERSCHIEDLICHEN Zutaten -> mehrdeutig,
+// wird nicht automatisch verwendet.
+function buildScmdbRecipeMap(result){
+  const groups = new Map();
+  result.blueprints.forEach(bp=>{
+    const name = scmdbCleanName(bp.name);
+    if(!name) return;
+    const mats = new Map();
+    bp.materials.forEach(m=>{
+      const key = scmdbMaterialKey(m.name);
+      const q = scmdbQuality(m.minQuality);
+      const prev = mats.get(key);
+      if(prev){
+        prev.menge = scmdbRound(prev.menge + m.quantity);
+        prev.summed = true;
+        if(q != null && (prev.mq == null || q > prev.mq)) prev.mq = q;
+      } else {
+        mats.set(key, { key, name: canonicalMaterialName(scmdbCleanName(m.name)), kind: m.kind, menge: scmdbRound(m.quantity), mq: q, summed: false });
+      }
+    });
+    const recipe = { name, key: normTemplateName(name), gear: bp.gear || '', type: bp.type || '', subtype: bp.subtype || '',
+      manufacturer: bp.manufacturer || '', craftTime: bp.craftTime != null ? bp.craftTime : '',
+      alternatives: !!bp.alternatives, mats: [...mats.values()] };
+    recipe.sig = JSON.stringify(recipe.mats.map(m=>[m.key, m.menge, m.mq]).sort());
+    if(!groups.has(recipe.key)) groups.set(recipe.key, []);
+    groups.get(recipe.key).push(recipe);
+  });
+  const map = new Map();
+  groups.forEach((list, key)=>{
+    const sigs = new Set(list.map(r=>r.sig));
+    if(sigs.size === 1) map.set(key, list[0]);
+    else map.set(key, { key, name: list[0].name, ambiguous: true, variants: list });
+  });
+  return map;
+}
+
+function scmdbCatalogKeys(){
+  const keys = new Map();
+  (MATERIALS || []).forEach(m=>{ if(m && m.name) keys.set(scmdbMaterialKey(m.name), m.name); });
+  (COLLECTIBLES || []).forEach(c=>{ if(c && c.name) keys.set(scmdbMaterialKey(c.name), c.name); });
+  return keys;
+}
+
+// Kategorie fuer ein neues Rezept: zuerst aus den bereits zugeordneten
+// Vorlagen lernen (gleiche Art Gegenstand laut scmdb -> haeufigste
+// vorhandene Kategorie), sonst Schluesselwort-Heuristik.
+function scmdbGuessCategory(recipe, learned){
+  const full = learned.get(recipe.gear + '/' + recipe.type + '/' + recipe.subtype);
+  if(full) return full;
+  const part = learned.get(recipe.gear + '/' + recipe.type);
+  if(part) return part;
+  const lower = recipe.name.toLowerCase();
+  for(const [words, cat] of SCMDB_KEYWORD_CATEGORIES){
+    if(words.some(w=>lower.includes(w))) return cat;
+  }
+  return 'Sonstiges';
+}
+
+// Kernstueck: vergleicht die Vorlagen (Array wie projectTemplates) mit
+// einer gepruefte Ergebnisdatei. Veraendert nichts, liefert nur Zeilen.
+// Jede Zeile: { id, group, tplId, tplName, category, material, oldVal,
+// newVal, note, ...Daten fuer die Uebernahme }
+function computeScmdbTemplateDiff(templates, result){
+  const recipeMap = buildScmdbRecipeMap(result);
+  const catalogKeys = scmdbCatalogKeys();
+  const rows = [];
+  let seq = 0;
+  const add = row=>{ row.id = 'r' + (++seq); rows.push(row); return row; };
+  const matchedKeys = new Set();
+  const learnedCount = new Map();
+  const learn = (k, cat)=>{
+    if(!learnedCount.has(k)) learnedCount.set(k, new Map());
+    const m = learnedCount.get(k);
+    m.set(cat, (m.get(cat) || 0) + 1);
+  };
+  const reportedAmbiguous = new Set();
+  const reportedAlternatives = new Set();
+  const displayName = (key, scmdbName)=> catalogKeys.get(key) || scmdbName;
+
+  templates.forEach(tpl=>{
+    const tplKey = normTemplateName(tpl.name);
+    const recipe = recipeMap.get(tplKey);
+    if(!recipe){
+      add({ group:'not_in_scmdb', tplId: tpl.id, tplName: tpl.name, category: tpl.category, material:'', oldVal:'', newVal:'', note:'',
+        sig: scmdbSignature((tpl.materials || []).map(normalizeTemplateMaterial).map(m=>({ key: scmdbMaterialKey(m.name), menge: m.menge }))) });
+      return;
+    }
+    matchedKeys.add(tplKey);
+    if(recipe.ambiguous){
+      if(!reportedAmbiguous.has(tplKey)){
+        reportedAmbiguous.add(tplKey);
+        add({ group:'ambiguous', tplId: tpl.id, tplName: tpl.name, category: tpl.category, material:'', oldVal:'', newVal:'',
+          note: t('scmdb_note_varianten').replace('{n}', String(recipe.variants.length)) });
+      }
+      return;
+    }
+    learn(recipe.gear + '/' + recipe.type + '/' + recipe.subtype, tpl.category);
+    learn(recipe.gear + '/' + recipe.type, tpl.category);
+    if(recipe.alternatives && !reportedAlternatives.has(tplKey)){
+      reportedAlternatives.add(tplKey);
+      add({ group:'alternatives', tplId: tpl.id, tplName: tpl.name, category: tpl.category, material:'', oldVal:'', newVal:'', note: t('scmdb_note_alternativen') });
+    }
+    const smats = new Map(recipe.mats.map(m=>[m.key, m]));
+    const used = new Set();
+    const tplMats = (tpl.materials || []).map(normalizeTemplateMaterial);
+    tplMats.forEach((m, idx)=>{
+      let key = scmdbMaterialKey(m.name);
+      let note = '';
+      if(!smats.has(key)){
+        const base = scmdbBaseKey(key);
+        const cands = [...smats.keys()].filter(k=>scmdbBaseKey(k) === base && !used.has(k));
+        if(cands.length === 1){ key = cands[0]; note = t('scmdb_note_bei_scmdb_als').replace('{name}', smats.get(key).name); }
+      }
+      const sm = smats.get(key);
+      if(!sm || used.has(key)){
+        add({ group:'mat_remove', tplId: tpl.id, tplName: tpl.name, category: tpl.category, material: m.name, matIndex: idx,
+          oldVal: m.menge, newVal:'', note: sm ? t('scmdb_note_doppelt') : '' });
+        return;
+      }
+      used.add(key);
+      if(sm.summed) note = (note ? note + ' · ' : '') + t('scmdb_note_summe');
+      if(m.menge == null){
+        add({ group:'qty_fill', tplId: tpl.id, tplName: tpl.name, category: tpl.category, material: m.name, matIndex: idx, oldVal:'', newVal: sm.menge, note });
+      } else if(!scmdbNumEq(m.menge, sm.menge)){
+        add({ group:'qty_update', tplId: tpl.id, tplName: tpl.name, category: tpl.category, material: m.name, matIndex: idx, oldVal: m.menge, newVal: sm.menge, note });
+      }
+      if(sm.mq != null){
+        if(m.mindestqualitaet == null){
+          add({ group:'q_fill', tplId: tpl.id, tplName: tpl.name, category: tpl.category, material: m.name, matIndex: idx, oldVal:'', newVal: sm.mq, note:'' });
+        } else if(!scmdbNumEq(m.mindestqualitaet, sm.mq)){
+          add({ group:'q_diff', tplId: tpl.id, tplName: tpl.name, category: tpl.category, material: m.name, matIndex: idx, oldVal: m.mindestqualitaet, newVal: sm.mq, note:'' });
+        }
+      }
+    });
+    recipe.mats.forEach(sm=>{
+      if(used.has(sm.key)) return;
+      add({ group:'mat_add', tplId: tpl.id, tplName: tpl.name, category: tpl.category, material: displayName(sm.key, sm.name),
+        matKey: sm.key, matKind: sm.kind, oldVal:'', newVal: sm.menge, newQ: sm.mq, note: sm.summed ? t('scmdb_note_summe') : '' });
+    });
+  });
+
+  // Haeufigste Kategorie je Gegenstands-Art
+  const learned = new Map();
+  learnedCount.forEach((counts, k)=>{
+    let best = null, bestN = 0;
+    counts.forEach((n, cat)=>{ if(n > bestN){ best = cat; bestN = n; } });
+    if(best) learned.set(k, best);
+  });
+
+  // Nicht zugeordnete scmdb-Rezepte. Die vorhandene Vorlagenliste fasst
+  // Farb-/Designvarianten zusammen (gleiche Art, gleicher Hersteller,
+  // gleiche Zutaten, gleiche Herstellzeit, gleiche ersten zwei Woerter
+  // des Namens -> EINE Vorlage mit dem kuerzesten Namen, siehe
+  // parseScmdbRawFormat). Dieselbe Gruppierung wird hier angewandt:
+  // Varianten einer bereits vorhandenen Vorlage gelten als abgedeckt,
+  // wirklich neue Gruppen werden als EIN neues Rezept vorgeschlagen.
+  const variantGroups = new Map();
+  recipeMap.forEach((recipe, key)=>{
+    if(recipe.ambiguous){
+      if(!matchedKeys.has(key)){
+        add({ group:'ambiguous', tplId: null, tplName: recipe.name, category:'', material:'', oldVal:'', newVal:'',
+          note: t('scmdb_note_varianten_neu').replace('{n}', String(recipe.variants.length)) });
+      }
+      return;
+    }
+    const gk = [recipe.gear, recipe.type, recipe.subtype, recipe.manufacturer, recipe.craftTime, recipe.sig,
+      templateNamePrefixKey(recipe.name).toLowerCase()].join('|||');
+    if(!variantGroups.has(gk)) variantGroups.set(gk, []);
+    variantGroups.get(gk).push(recipe);
+  });
+  variantGroups.forEach(members=>{
+    const covering = members.find(r=>matchedKeys.has(r.key));
+    if(covering){
+      members.forEach(r=>{
+        if(matchedKeys.has(r.key)) return;
+        add({ group:'variants_covered', tplId: null, tplName: r.name, category:'', material:'', oldVal:'', newVal:'',
+          note: t('scmdb_note_abgedeckt_durch').replace('{name}', covering.name) });
+      });
+      return;
+    }
+    const recipe = members.reduce((a,b)=> a.name.length <= b.name.length ? a : b);
+    const others = members.filter(r=>r !== recipe).map(r=>r.name);
+    const materials = recipe.mats.map(sm=>({ name: displayName(sm.key, sm.name), key: sm.key, kind: sm.kind, menge: sm.menge, mindestqualitaet: sm.mq }));
+    const notes = [];
+    if(others.length) notes.push(t('scmdb_note_inkl_varianten').replace('{n}', String(others.length)).replace('{names}', others.join(', ')));
+    if(recipe.alternatives) notes.push(t('scmdb_note_alternativen'));
+    add({ group:'new_recipe', tplId: null, tplName: recipe.name, category: scmdbGuessCategory(recipe, learned), material:'',
+      oldVal:'', newVal: materials.map(m=>m.name + ' ' + fmtScmdbNum(m.menge)).join(', '), materials, note: notes.join(' · ') });
+  });
+
+  // Umbenennungen erkennen: Vorlage gibt es bei scmdb nicht mehr, dafuer
+  // genau ein neues Rezept mit exakt denselben Zutaten und Mengen (z. B.
+  // "SureGrip TH1 Tractor Beam" -> "SureGrip S1 Tractor Beam"). Statt
+  // "neu + verwaist" wird dann eine Umbenennung vorgeschlagen -- die
+  // Vorlage behaelt ihre ID und damit die Verknuepfung zu Projekten.
+  const orphans = rows.filter(r=>r.group === 'not_in_scmdb' && r.sig && r.sig !== '[]');
+  const fresh = rows.filter(r=>r.group === 'new_recipe');
+  fresh.forEach(r=>{ r.sig = scmdbSignature(r.materials); });
+  const renamed = new Set();
+  orphans.forEach(o=>{
+    const cands = fresh.filter(n=>n.sig === o.sig && !renamed.has(n.id));
+    const rivals = orphans.filter(x=>x.sig === o.sig);
+    if(cands.length !== 1 || rivals.length !== 1) return;
+    const n = cands[0];
+    renamed.add(n.id); renamed.add(o.id);
+    add({ group:'rename', tplId: o.tplId, tplName: o.tplName, category: o.category, material:'', oldVal: o.tplName, newVal: n.tplName,
+      newName: n.tplName, materials: n.materials, note: t('scmdb_note_gleiche_zutaten') });
+  });
+  for(let i = rows.length - 1; i >= 0; i--){ if(renamed.has(rows[i].id)) rows.splice(i, 1); }
+
+  // Materialien, die durch neue Rezepte / ergaenzte Materialien ins Spiel
+  // kommen, aber in keinem Katalog stehen.
+  const unknown = new Map();
+  rows.forEach(r=>{
+    const list = r.group === 'new_recipe' ? r.materials : (r.group === 'mat_add' ? [{ name: r.material, key: r.matKey, kind: r.matKind }] : []);
+    list.forEach(m=>{
+      if(catalogKeys.has(m.key) || unknown.has(m.key)) return;
+      unknown.set(m.key, m);
+    });
+  });
+  unknown.forEach(m=>{
+    const isRes = m.kind === 'resource';
+    add({ group:'catalog', tplId: null, tplName:'', category:'', material: m.name, matKey: m.key, matKind: m.kind,
+      target: isRes ? 'material' : 'collectible', catCategory: isRes ? 'Ship Mineables' : 'Sonstiges',
+      oldVal:'', newVal:'', note: isRes ? t('scmdb_note_ressource') : t('scmdb_note_gegenstand') });
+  });
+  return { rows, gameVersion: result.gameVersion, fetchedAt: result.fetchedAt || null, recipeCount: recipeMap.size };
+}
+
+function scmdbSignature(mats){
+  return JSON.stringify(mats.map(m=>[m.key, m.menge == null ? null : scmdbRound(Number(m.menge))]).sort());
+}
+
+function fmtScmdbNum(x){
+  if(x === '' || x == null) return '';
+  const n = Number(x);
+  if(!isFinite(n)) return String(x);
+  return String(scmdbRound(n));
+}
+
+// Wendet die ausgewaehlten Zeilen auf eine KOPIE der Vorlagen an.
+// selected: Set von Zeilen-IDs; overrides: Map Zeilen-ID -> {category}
+// Liefert { templates, stats, catalogAdds }
+function applyScmdbDiffToTemplates(templates, diff, selected, overrides){
+  const out = JSON.parse(JSON.stringify(templates));
+  const byId = new Map(out.map(tpl=>[tpl.id, tpl]));
+  const stats = { rename:0, new_recipe:0, qty_update:0, qty_fill:0, mat_add:0, q_fill:0, q_diff:0, mat_remove:0, catalog:0 };
+  const removals = new Map(); // tplId -> [matIndex]
+  const referencedKeys = new Set();
+  const chosen = diff.rows.filter(r=>selected.has(r.id));
+  chosen.forEach(r=>{
+    if(r.group === 'new_recipe' || r.group === 'catalog') return;
+    const tpl = byId.get(r.tplId);
+    if(!tpl) return;
+    tpl.materials = (tpl.materials || []).map(normalizeTemplateMaterial);
+    if(r.group === 'rename'){
+      tpl.name = r.newName;
+      tpl.materials.forEach(m=>{
+        const src = r.materials.find(x=>x.key === scmdbMaterialKey(m.name));
+        if(src && m.mindestqualitaet == null && src.mindestqualitaet != null) m.mindestqualitaet = src.mindestqualitaet;
+      });
+      stats.rename++;
+      return;
+    }
+    if(r.group === 'mat_add'){
+      tpl.materials.push({ name: r.material, menge: r.newVal, mindestqualitaet: r.newQ != null ? r.newQ : null });
+      referencedKeys.add(r.matKey);
+      stats.mat_add++;
+      return;
+    }
+    const m = tpl.materials[r.matIndex];
+    if(!m) return;
+    if(r.group === 'qty_fill' || r.group === 'qty_update'){ m.menge = r.newVal; stats[r.group]++; }
+    else if(r.group === 'q_fill' || r.group === 'q_diff'){ m.mindestqualitaet = r.newVal; stats[r.group]++; }
+    else if(r.group === 'mat_remove'){
+      if(!removals.has(r.tplId)) removals.set(r.tplId, []);
+      removals.get(r.tplId).push(r.matIndex);
+    }
+  });
+  removals.forEach((idxs, tplId)=>{
+    const tpl = byId.get(tplId);
+    [...new Set(idxs)].sort((a,b)=>b-a).forEach(i=>{ tpl.materials.splice(i, 1); stats.mat_remove++; });
+  });
+  chosen.filter(r=>r.group === 'new_recipe').forEach(r=>{
+    const ov = overrides && overrides.get(r.id);
+    const category = scmdbCleanName((ov && ov.category) || r.category) || 'Sonstiges';
+    out.push({ id: templateUid(), category, name: r.tplName,
+      materials: r.materials.map(m=>({ name: m.name, menge: m.menge, mindestqualitaet: m.mindestqualitaet })) });
+    r.materials.forEach(m=>referencedKeys.add(m.key));
+    stats.new_recipe++;
+  });
+  const catalogAdds = chosen.filter(r=>r.group === 'catalog' && referencedKeys.has(r.matKey)).map(r=>{
+    const ov = overrides && overrides.get(r.id);
+    return { name: r.material, key: r.matKey, target: (ov && ov.target) || r.target,
+      category: scmdbCleanName((ov && ov.catCategory) || r.catCategory) || (r.target === 'material' ? 'Ship Mineables' : 'Sonstiges') };
+  });
+  stats.catalog = catalogAdds.length;
+  return { templates: out, stats, catalogAdds };
+}
+
+// Vorlagen als Textdatei im Importformat (Kategorie;Name;Material:Menge:Q)
+// -- lokale Sicherung, laesst sich ueber "Importieren" wieder einspielen.
+function scmdbTemplatesAsImportText(templates, label){
+  const lines = ['# ' + label];
+  templates.forEach(tpl=>{
+    const mats = (tpl.materials || []).map(normalizeTemplateMaterial).map(m=>{
+      let s = m.name;
+      if(m.menge != null){
+        s += ':' + fmtScmdbNum(m.menge);
+        if(m.mindestqualitaet != null) s += ':' + fmtScmdbNum(m.mindestqualitaet);
+      }
+      return s;
+    });
+    lines.push(`${tpl.category};${tpl.name};${mats.join(',')}`);
+  });
+  return lines.join('\n') + '\n';
+}
+
+
+// ---------- Oberflaeche des automatischen scmdb-Abgleichs (ab v0.151) ----------
+let scmdbDiffState = null; // { diff, fingerprint, selected:Set, overrides:Map, fileName }
+
+function buildScmdbCmdPackage(){
+  const cmd = document.getElementById('mbScmdbCmdTpl').textContent.trim();
+  const py = document.getElementById('mbScmdbPyTpl').textContent.trim();
+  // Windows-Batchdateien brauchen CRLF-Zeilenenden.
+  return (cmd + '\n\n#==MB_PYTHON_BEGIN==#\n' + py + '\n').replace(/\r?\n/g, '\r\n');
+}
+
+document.getElementById('btnScmdbAutoDownload').addEventListener('click', ()=>{
+  downloadTextFile(buildScmdbCmdPackage(), 'scmdb-abgleich.cmd', 'application/octet-stream');
+  setStatusMsg(document.getElementById('scmdbAutoStatus'), t('scmdb_msg_paket_geladen'), false);
+});
+document.getElementById('btnScmdbAutoSelect').addEventListener('click', ()=>{
+  document.getElementById('scmdbAutoFileInput').click();
+});
+document.getElementById('scmdbAutoFileInput').addEventListener('change', (e)=>{
+  const file = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if(!file) return;
+  const statusEl = document.getElementById('scmdbAutoStatus');
+  const reader = new FileReader();
+  reader.onload = async (ev)=>{
+    let obj = null;
+    try{ obj = JSON.parse(ev.target.result); }catch(err){ obj = null; }
+    const err = validateScmdbResult(obj);
+    if(err){
+      scmdbDiffState = null;
+      document.getElementById('scmdbAutoPreview').innerHTML = '';
+      setStatusMsg(statusEl, err, true);
+      return;
+    }
+    setStatusMsg(statusEl, t('scmdb_msg_vergleiche'), false);
+    // Immer gegen den aktuellen Datenbankstand vergleichen, nicht gegen
+    // einen eventuell veralteten Stand dieser Sitzung.
+    await loadProjectTemplates();
+    await reloadScmdbCatalogs();
+    scmdbStartPreview(obj, file.name);
+    setStatusMsg(statusEl, t('scmdb_msg_vorschau_bereit'), false);
+  };
+  reader.onerror = ()=> setStatusMsg(statusEl, t('val_file_read_error'), true);
+  reader.readAsText(file, 'UTF-8');
+});
+
+async function reloadScmdbCatalogs(){
+  try{ materialsLoaded = false; await loadMaterials(); }catch(e){}
+  try{ collectiblesCatalogLoaded = false; await loadCollectiblesCatalog(); }catch(e){}
+}
+
+function scmdbStartPreview(result, fileName){
+  const diff = computeScmdbTemplateDiff(projectTemplates, result);
+  const selected = new Set();
+  diff.rows.forEach(r=>{
+    const g = SCMDB_DIFF_GROUPS.find(x=>x.id === r.group);
+    if(g && g.on) selected.add(r.id);
+  });
+  scmdbDiffState = { diff, result, fingerprint: JSON.stringify(projectTemplates), selected, overrides: new Map(), fileName };
+  renderScmdbPreview();
+}
+
+function scmdbGroupRows(gid){ return scmdbDiffState.diff.rows.filter(r=>r.group === gid); }
+
+function renderScmdbPreview(){
+  const box = document.getElementById('scmdbAutoPreview');
+  if(!scmdbDiffState){ box.innerHTML = ''; return; }
+  const { diff, selected, overrides, fileName } = scmdbDiffState;
+  const tplCats = [...new Set(projectTemplates.map(x=>x.category).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+  const matCats = [...new Set(MATERIALS.map(m=>m.category))].sort((a,b)=>a.localeCompare(b));
+  const colCats = [...new Set(COLLECTIBLES.map(c=>c.category))].sort((a,b)=>a.localeCompare(b));
+  const fmtDate = diff.fetchedAt ? formatImportTimestamp(diff.fetchedAt) : '–';
+  let html = `<div class="scmdb-preview">
+    <datalist id="scmdbTplCatList">${tplCats.map(c=>`<option value="${escapeHtml(c)}">`).join('')}</datalist>
+    <datalist id="scmdbMatCatList">${matCats.map(c=>`<option value="${escapeHtml(c)}">`).join('')}</datalist>
+    <datalist id="scmdbColCatList">${colCats.map(c=>`<option value="${escapeHtml(c)}">`).join('')}</datalist>
+    <div class="user-note scmdb-source"><strong>${escapeHtml(t('scmdb_label_quelle'))}:</strong> scmdb.net · ${escapeHtml(diff.gameVersion)} · ${escapeHtml(t('scmdb_label_abgerufen'))} ${escapeHtml(fmtDate)} · ${escapeHtml(fileName)}<br>
+    ${escapeHtml(t('scmdb_label_umfang').replace('{tpl}', projectTemplates.length).replace('{rec}', diff.recipeCount))}</div>`;
+
+  const changeGroups = SCMDB_DIFF_GROUPS.filter(g=>!g.info);
+  const total = diff.rows.filter(r=>changeGroups.some(g=>g.id === r.group)).length;
+  if(total === 0){
+    html += `<div class="user-note" style="color:var(--ok, #2ee59d);">${escapeHtml(t('scmdb_msg_keine_aenderungen'))}</div>`;
+  }
+
+  SCMDB_DIFF_GROUPS.forEach(g=>{
+    const rows = scmdbGroupRows(g.id);
+    if(rows.length === 0) return;
+    const sel = rows.filter(r=>selected.has(r.id)).length;
+    const allOn = sel === rows.length;
+    html += `<details class="scmdb-group" data-group="${g.id}" ${(!g.info || rows.length <= 25) ? 'open' : ''}>
+      <summary>${g.info ? '' : `<input type="checkbox" class="scmdb-group-toggle" data-group="${g.id}" ${allOn ? 'checked' : ''} title="${escapeHtml(t('scmdb_tooltip_alle'))}">`}
+        <span class="scmdb-group-title">${escapeHtml(t('scmdb_grp_' + g.id))}</span>
+        <span class="scmdb-group-count" data-count="${g.id}">${g.info ? rows.length : sel + ' / ' + rows.length}</span></summary>
+      <div class="user-note" style="margin:4px 0 8px;">${escapeHtml(t('scmdb_grp_hint_' + g.id))}</div>
+      <div class="scmdb-table-wrap"><table class="summary-table scmdb-table"><thead><tr>
+        ${g.info ? '' : '<th style="width:28px;"></th>'}
+        <th>${escapeHtml(g.id === 'catalog' ? t('scmdb_col_material') : t('scmdb_col_rezept'))}</th>
+        ${g.id === 'catalog' ? `<th>${escapeHtml(t('scmdb_col_katalog'))}</th><th>${escapeHtml(t('label_kategorie'))}</th>`
+          : g.id === 'new_recipe' ? `<th>${escapeHtml(t('label_kategorie'))}</th><th>${escapeHtml(t('scmdb_col_zutaten'))}</th>`
+          : `<th>${escapeHtml(t('scmdb_col_material'))}</th><th>${escapeHtml(t('scmdb_col_bisher'))}</th><th>${escapeHtml(t('scmdb_col_neu'))}</th>`}
+        <th>${escapeHtml(t('scmdb_col_hinweis'))}</th></tr></thead><tbody>`;
+    rows.forEach(r=>{
+      const ov = overrides.get(r.id) || {};
+      const cb = g.info ? '' : `<td><input type="checkbox" class="scmdb-row" data-id="${r.id}" ${selected.has(r.id) ? 'checked' : ''}></td>`;
+      if(g.id === 'catalog'){
+        const target = ov.target || r.target;
+        html += `<tr>${cb}<td class="material-name">${escapeHtml(r.material)}</td>
+          <td><select class="scmdb-cat-target" data-id="${r.id}">
+            <option value="material" ${target==='material'?'selected':''}>${escapeHtml(t('scmdb_opt_materialkatalog'))}</option>
+            <option value="collectible" ${target==='collectible'?'selected':''}>${escapeHtml(t('scmdb_opt_sammelkatalog'))}</option></select></td>
+          <td><input type="text" class="scmdb-cat-category" data-id="${r.id}" list="${target==='material'?'scmdbMatCatList':'scmdbColCatList'}" value="${escapeHtml(ov.catCategory != null ? ov.catCategory : r.catCategory)}" style="min-width:140px;"></td>
+          <td>${escapeHtml(r.note)}</td></tr>`;
+      } else if(g.id === 'new_recipe'){
+        html += `<tr>${cb}<td class="material-name">${escapeHtml(r.tplName)}</td>
+          <td><input type="text" class="scmdb-new-category" data-id="${r.id}" list="scmdbTplCatList" value="${escapeHtml(ov.category != null ? ov.category : r.category)}" style="min-width:130px;"></td>
+          <td>${escapeHtml(r.newVal)}</td><td>${escapeHtml(r.note)}</td></tr>`;
+      } else {
+        html += `<tr>${cb}<td class="material-name">${escapeHtml(r.tplName)}${r.category ? `<div style="font-size:11px;color:var(--ink-soft);font-weight:400;">${escapeHtml(r.category)}</div>` : ''}</td>
+          <td>${escapeHtml(r.material)}</td><td>${escapeHtml(fmtScmdbNum(r.oldVal))}</td><td>${escapeHtml(fmtScmdbNum(r.newVal))}</td><td>${escapeHtml(r.note)}</td></tr>`;
+      }
+    });
+    html += `</tbody></table></div></details>`;
+  });
+
+  html += `<div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;">
+      <button type="button" class="btn-primary" id="btnScmdbApply" ${total === 0 ? 'disabled' : ''}>${escapeHtml(t('scmdb_btn_uebernehmen'))}</button>
+      <button type="button" class="btn-ghost" id="btnScmdbReport">${escapeHtml(t('scmdb_btn_bericht'))}</button>
+      <button type="button" class="btn-ghost" id="btnScmdbDiscard">${escapeHtml(t('scmdb_btn_verwerfen'))}</button>
+    </div>
+    <div class="status-msg" id="scmdbApplyStatus"></div>
+  </div>`;
+  box.innerHTML = html;
+  updateScmdbApplyLabel();
+}
+
+function updateScmdbApplyLabel(){
+  const btn = document.getElementById('btnScmdbApply');
+  if(!btn || !scmdbDiffState || btn.dataset.confirming === '1') return;
+  const n = scmdbDiffState.diff.rows.filter(r=>scmdbDiffState.selected.has(r.id)).length;
+  btn.textContent = t('scmdb_btn_uebernehmen') + ` (${n})`;
+  btn.disabled = n === 0;
+}
+
+function refreshScmdbGroupCounts(){
+  SCMDB_DIFF_GROUPS.forEach(g=>{
+    if(g.info) return;
+    const rows = scmdbGroupRows(g.id);
+    if(!rows.length) return;
+    const sel = rows.filter(r=>scmdbDiffState.selected.has(r.id)).length;
+    const el = document.querySelector(`#scmdbAutoPreview [data-count="${g.id}"]`);
+    if(el) el.textContent = sel + ' / ' + rows.length;
+    const tg = document.querySelector(`#scmdbAutoPreview .scmdb-group-toggle[data-group="${g.id}"]`);
+    if(tg){ tg.checked = sel === rows.length; tg.indeterminate = sel > 0 && sel < rows.length; }
+  });
+  updateScmdbApplyLabel();
+}
+
+const scmdbPreviewBox = document.getElementById('scmdbAutoPreview');
+scmdbPreviewBox.addEventListener('change', (e)=>{
+  if(!scmdbDiffState) return;
+  const el = e.target;
+  const ovFor = id=>{ if(!scmdbDiffState.overrides.has(id)) scmdbDiffState.overrides.set(id, {}); return scmdbDiffState.overrides.get(id); };
+  if(el.classList.contains('scmdb-row')){
+    if(el.checked) scmdbDiffState.selected.add(el.dataset.id); else scmdbDiffState.selected.delete(el.dataset.id);
+    refreshScmdbGroupCounts();
+  } else if(el.classList.contains('scmdb-group-toggle')){
+    scmdbGroupRows(el.dataset.group).forEach(r=>{ if(el.checked) scmdbDiffState.selected.add(r.id); else scmdbDiffState.selected.delete(r.id); });
+    document.querySelectorAll(`#scmdbAutoPreview details[data-group="${el.dataset.group}"] .scmdb-row`).forEach(cb=>{ cb.checked = el.checked; });
+    refreshScmdbGroupCounts();
+  } else if(el.classList.contains('scmdb-new-category')){
+    ovFor(el.dataset.id).category = el.value;
+  } else if(el.classList.contains('scmdb-cat-category')){
+    ovFor(el.dataset.id).catCategory = el.value;
+  } else if(el.classList.contains('scmdb-cat-target')){
+    const ov = ovFor(el.dataset.id);
+    ov.target = el.value;
+    const row = scmdbDiffState.diff.rows.find(r=>r.id === el.dataset.id);
+    const catInput = document.querySelector(`#scmdbAutoPreview .scmdb-cat-category[data-id="${el.dataset.id}"]`);
+    if(catInput){
+      catInput.setAttribute('list', el.value === 'material' ? 'scmdbMatCatList' : 'scmdbColCatList');
+      if(ov.catCategory == null){
+        catInput.value = el.value === 'material' ? 'Ship Mineables' : 'Sonstiges';
+        if(row) ov.catCategory = catInput.value;
+      }
+    }
+  }
+});
+scmdbPreviewBox.addEventListener('input', (e)=>{
+  if(!scmdbDiffState) return;
+  const el = e.target;
+  if(el.classList.contains('scmdb-new-category') || el.classList.contains('scmdb-cat-category')){
+    if(!scmdbDiffState.overrides.has(el.dataset.id)) scmdbDiffState.overrides.set(el.dataset.id, {});
+    scmdbDiffState.overrides.get(el.dataset.id)[el.classList.contains('scmdb-new-category') ? 'category' : 'catCategory'] = el.value;
+  }
+});
+scmdbPreviewBox.addEventListener('click', (e)=>{
+  const btn = e.target.closest('button');
+  if(!btn || !scmdbDiffState) return;
+  if(btn.id === 'btnScmdbDiscard'){
+    scmdbDiffState = null;
+    renderScmdbPreview();
+    setStatusMsg(document.getElementById('scmdbAutoStatus'), t('scmdb_msg_verworfen'), false);
+  } else if(btn.id === 'btnScmdbReport'){
+    downloadScmdbReport();
+  } else if(btn.id === 'btnScmdbApply'){
+    const n = scmdbDiffState.diff.rows.filter(r=>scmdbDiffState.selected.has(r.id)).length;
+    armConfirm(btn, ()=>{ applyScmdbPreview(); }, t('scmdb_tooltip_uebernehmen').replace('{n}', n));
+  }
+});
+
+function downloadScmdbReport(){
+  const { diff, selected } = scmdbDiffState;
+  const rows = diff.rows.map(r=>{
+    const g = SCMDB_DIFF_GROUPS.find(x=>x.id === r.group);
+    return [t('scmdb_grp_' + r.group), g.info ? '' : (selected.has(r.id) ? t('scmdb_ja') : t('scmdb_nein')),
+      r.category || '', r.tplName || '', r.material || '', fmtScmdbNum(r.oldVal), r.group === 'new_recipe' ? r.newVal : fmtScmdbNum(r.newVal), r.note || ''];
+  });
+  const stamp = new Date().toISOString().slice(0,10);
+  downloadCSV(`scmdb-abgleich-bericht_${diff.gameVersion}_${stamp}.csv`,
+    [t('scmdb_col_gruppe'), t('scmdb_col_uebernehmen'), t('label_kategorie'), t('scmdb_col_rezept'), t('scmdb_col_material'), t('scmdb_col_bisher'), t('scmdb_col_neu'), t('scmdb_col_hinweis')], rows);
+}
+
+async function applyScmdbPreview(){
+  const statusEl = document.getElementById('scmdbApplyStatus');
+  if(!currentUser || currentUser.role !== 'owner'){ setStatusMsg(statusEl, t('val_nur_owner'), true); return; }
+  const state = scmdbDiffState;
+  setStatusMsg(statusEl, t('msg_saving'), false);
+
+  // 1) Frischer Datenbankstand -- hat sich seit der Vorschau etwas
+  //    geaendert (andere Sitzung), wird die Vorschau neu berechnet.
+  await loadProjectTemplates();
+  if(JSON.stringify(projectTemplates) !== state.fingerprint){
+    await reloadScmdbCatalogs();
+    scmdbStartPreview(state.result, state.fileName);
+    setStatusMsg(document.getElementById('scmdbAutoStatus'), t('scmdb_msg_zwischenzeitlich_geaendert'), true);
+    return;
+  }
+  const before = JSON.parse(JSON.stringify(projectTemplates));
+  const { templates, stats, catalogAdds } = applyScmdbDiffToTemplates(before, state.diff, state.selected, state.overrides);
+  const stamp = new Date().toISOString().slice(0,10);
+
+  // 2) Sicherungen: lokale Datei (wieder importierbar) + Datenbank-
+  //    Sicherung fuer "Vorherige Version wiederherstellen".
+  downloadTextFile(scmdbTemplatesAsImportText(before,
+    `Sicherung vor scmdb-Abgleich ${stamp} | ${before.length} Rezepte${projectTemplatesVersionLabel ? ' | vorher: ' + projectTemplatesVersionLabel : ''}`),
+    `vorlagen-sicherung-vor-abgleich_${stamp}.txt`);
+  await backupProjectTemplatesBeforeImport();
+
+  // 3) Speichern
+  const prevImportedAt = projectTemplatesImportedAt, prevLabel = projectTemplatesVersionLabel;
+  projectTemplates = templates;
+  projectTemplatesImportedAt = new Date().toISOString();
+  projectTemplatesVersionLabel = `scmdb.net ${state.diff.gameVersion} (Abgleich ${stamp})`;
+  const ok = await saveProjectTemplates();
+  if(!ok){
+    projectTemplates = before;
+    projectTemplatesImportedAt = prevImportedAt;
+    projectTemplatesVersionLabel = prevLabel;
+    setStatusMsg(statusEl, t('scmdb_msg_speichern_fehlgeschlagen'), true);
+    return;
+  }
+
+  // 4) Kataloge ergaenzen (nur Materialien, die tatsaechlich in
+  //    uebernommenen Aenderungen vorkommen)
+  let catalogOk = true, addedMat = 0, addedCol = 0;
+  if(catalogAdds.length){
+    await reloadScmdbCatalogs();
+    const known = scmdbCatalogKeys();
+    const matAdds = catalogAdds.filter(c=>c.target === 'material' && !known.has(c.key));
+    const colAdds = catalogAdds.filter(c=>c.target === 'collectible' && !known.has(c.key));
+    if(matAdds.length){
+      matAdds.forEach(c=>MATERIALS.push({ category: c.category, name: c.name, minStock: null }));
+      catalogOk = (await saveMaterials()) && catalogOk;
+      addedMat = matAdds.length;
+    }
+    if(colAdds.length){
+      colAdds.forEach(c=>COLLECTIBLES.push({ category: c.category, name: c.name, tiers: [] }));
+      catalogOk = (await saveCollectiblesCatalog()) && catalogOk;
+      addedCol = colAdds.length;
+    }
+    if(typeof renderCatalogLists === 'function') renderCatalogLists();
+    try{ await refreshCatalogDropdowns(); }catch(e){}
+  }
+
+  const summary = t('scmdb_msg_uebernommen')
+    .replace('{ren}', stats.rename).replace('{neu}', stats.new_recipe).replace('{mengen}', stats.qty_update + stats.qty_fill)
+    .replace('{mat}', stats.mat_add + stats.mat_remove).replace('{q}', stats.q_fill + stats.q_diff)
+    .replace('{kat}', addedMat + addedCol);
+  await logAction('Projekt-Vorlagen mit scmdb.net abgeglichen',
+    `${state.diff.gameVersion}: ${stats.rename} umbenannt, ${stats.new_recipe} neue Rezepte, ${stats.qty_update} Mengen aktualisiert, ${stats.qty_fill} Mengen ergänzt, `
+    + `${stats.mat_add} Materialien ergänzt, ${stats.mat_remove} entfernt, ${stats.q_fill + stats.q_diff} Mindestqualitäten, `
+    + `${addedMat} Katalog-Materialien und ${addedCol} Sammelobjekte angelegt (vorherige Version gesichert)`);
+
+  scmdbDiffState = null;
+  renderScmdbPreview();
+  renderTemplateCount();
+  renderUnifiedTemplateList();
+  updateBackupRestoreButtons();
+  setStatusMsg(document.getElementById('scmdbAutoStatus'), summary + (catalogOk ? '' : ' ' + t('scmdb_msg_katalog_fehler')), !catalogOk);
+}
 
 function downloadCSV(filename, headers, rows){
   const esc = v=>{
