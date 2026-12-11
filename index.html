@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Version: 0.151 -->
+<!-- Version: 0.152 -->
 <!--
   Ursprung/Herkunftsnachweis: Neorob1976 · 69126
   Diese Anwendung wurde für eine bestimmte Organisation entwickelt.
@@ -614,6 +614,11 @@ a.btn-ghost{display:inline-flex;align-items:center;text-decoration:none;font-fam
 .scmdb-table td, .scmdb-table th{vertical-align:top;}
 .scmdb-table input[type=text]{font-size:12.5px;padding:3px 6px;}
 .scmdb-manual > summary{cursor:pointer;color:var(--ink-soft);font-size:13px;}
+/* Ab v0.152: Lagerort-Aliase und UEX-Kennzeichen */
+.loc-alias-mark{margin-left:4px;font-size:10.5px;color:var(--ink-soft);cursor:help;}
+.loc-uex-badge{display:inline-block;font-size:9.5px;padding:0 4px;border:1px solid var(--line, rgba(0,216,255,0.3));border-radius:3px;color:var(--ink-soft);margin-left:4px;vertical-align:1px;}
+.loc-alias-list{font-size:11px;color:var(--ink-soft);margin-left:4px;}
+
 
 
 /* Ab 2. November 2026 (v0.144): einheitliche Sammelaktionsleiste */
@@ -2972,6 +2977,18 @@ if __name__ == "__main__":
       <div class="status-msg" id="locationImportStatus"></div>
     </section>
 
+    <!-- Ab v0.152: Lagerorte mit UEX abgleichen (nur Besitzer) -->
+    <section class="admin-subpanel admin-subpanel-inline" id="locSyncPanel" style="display:none;">
+      <h3 class="admin-subpanel-title" data-i18n="panel_locsync">Lagerorte mit UEX abgleichen</h3>
+      <div class="user-note" style="margin:0 0 12px 0;" data-i18n="hint_locsync">Ergänzt die Lagerort-Auswahl um neue Systeme, Stationen, Städte sowie Außenposten und Orte mit Lager, Fracht oder Handel – nur LIVE-Daten von UEX. Es wird nie ein Lagerort gelöscht. Umbenennungen werden als Alias geführt: gespeicherte Bestände, Sammelobjekte und Projekte bleiben unverändert und werden unter der neuen Bezeichnung angezeigt. Vor dem Abgleich eine vollständige Sicherung herunterladen.</div>
+      <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+        <button type="button" class="btn-primary" id="btnLocSyncStart" data-i18n="btn_locsync_start">Abgleich mit UEX starten</button>
+        <button type="button" class="btn-ghost" id="btnLocSyncRestore" style="display:none;font-size:11px;" data-i18n="btn_locsync_restore">↺ Vorherige Lagerort-Liste wiederherstellen</button>
+      </div>
+      <div class="status-msg" id="locSyncStatus"></div>
+      <div id="locSyncPreview"></div>
+    </section>
+
     <h3 data-i18n="heading_sammelobjekt_hinzufuegen" style="font-family:'Orbitron', sans-serif;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:1px;margin:24px 0 12px 0;color:var(--steel);">Sammelobjekt hinzufügen</h3>
     <div class="form-grid-flex">
       <div class="field">
@@ -4594,6 +4611,54 @@ const I18N = {
   "panel_wikelo_import": "Wikelo-Handelsangebote importieren",
   "panel_lagerort_import": "Lagerorte importieren",
   "hint_lagerort_import": "Ergänzt die Lagerort-Liste (bestehende werden nicht ersetzt, vorhandene System+Code-Kombinationen übersprungen). Format je Zeile: System;Code;Name — Zeilen mit # werden ignoriert.",
+  "panel_locsync": "Lagerorte mit UEX abgleichen",
+  "hint_locsync": "Ergänzt die Lagerort-Auswahl um neue Systeme, Stationen, Städte sowie Außenposten und Orte mit Lager, Fracht oder Handel – nur LIVE-Daten von UEX. Es wird nie ein Lagerort gelöscht. Umbenennungen werden als Alias geführt: gespeicherte Bestände, Sammelobjekte und Projekte bleiben unverändert und werden unter der neuen Bezeichnung angezeigt. Vor dem Abgleich eine vollständige Sicherung herunterladen.",
+  "btn_locsync_start": "Abgleich mit UEX starten",
+  "btn_locsync_restore": "↺ Vorherige Lagerort-Liste wiederherstellen",
+  "locsync_msg_lade": "Lade Orte von UEX …",
+  "locsync_err_abruf": "UEX ist gerade nicht erreichbar oder liefert unerwartete Daten ({detail}). Es wurde nichts geändert – bitte später erneut versuchen.",
+  "locsync_err_zu_wenig": "UEX liefert auffällig wenige Orte – Abgleich abgebrochen, es wurde nichts geändert.",
+  "locsync_label_nur_live": "nur LIVE",
+  "locsync_label_umfang": "Lagerorte im Katalog: {kat} · passende Orte bei UEX: {uex}",
+  "locsync_msg_keine_aenderungen": "Keine Änderungen nötig – die Lagerort-Liste ist auf dem Stand von UEX.",
+  "locsync_grp_new_station": "Neue Stationen und Städte",
+  "locsync_grp_new_outpost": "Neue Außenposten",
+  "locsync_grp_new_poi": "Neue sonstige Orte",
+  "locsync_grp_rename": "Bei UEX umbenannt",
+  "locsync_grp_link": "Mit UEX verknüpfen",
+  "locsync_grp_align": "Bezeichnung an UEX angleichen",
+  "locsync_grp_duplicate": "Doppelte Einträge zusammenführen",
+  "locsync_grp_new_system": "Neue Systeme",
+  "locsync_grp_inactive": "Bei UEX nicht mehr aktiv",
+  "locsync_grp_unmatched": "Ohne Gegenstück bei UEX",
+  "locsync_grp_hint_new_station": "Raumstationen und Städte, die noch nicht in der Auswahl stehen. System, Code und Name lassen sich anpassen.",
+  "locsync_grp_hint_new_outpost": "Außenposten mit Frachtzentrum, Handelsterminal oder Frachtaufzug. Abwählen, was nicht als Lagerort angeboten werden soll.",
+  "locsync_grp_hint_new_poi": "Sonstige Orte (z. B. Raumhäfen, Logistikdepots) mit Lager-, Fracht- oder Handelsmöglichkeit.",
+  "locsync_grp_hint_rename": "UEX führt diesen Ort inzwischen unter einem neuen Namen. Der Katalogeintrag erhält die neue Bezeichnung; die alte bleibt als Alias gültig. Gespeicherte Einträge werden nicht geändert.",
+  "locsync_grp_hint_link": "Bestehende Lagerorte werden mit dem passenden UEX-Ort verknüpft (nur eine Kennung im Katalog). So lassen sich spätere Umbenennungen sicher erkennen. An der Bezeichnung ändert sich nichts.",
+  "locsync_grp_hint_align": "Die eigene Bezeichnung weicht vom UEX-Namen ab. Angehakt wird die UEX-Bezeichnung übernommen, die bisherige bleibt als Alias gültig. Standardmäßig nicht angehakt.",
+  "locsync_grp_hint_duplicate": "Zwei Einträge meinen denselben Ort. Angehakt verschwindet der doppelte Eintrag aus der Auswahl und gilt als Alias des anderen; gespeicherte Einträge bleiben unverändert. Standardmäßig nicht angehakt.",
+  "locsync_grp_hint_new_system": "Systeme, die durch neue Orte hinzukommen.",
+  "locsync_grp_hint_inactive": "Verknüpfte Orte, die UEX nicht mehr als LIVE führt. Sie bleiben in der Auswahl.",
+  "locsync_grp_hint_unmatched": "Für diese Lagerorte gibt es bei UEX kein eindeutiges Gegenstück. Sie bleiben unverändert in der Auswahl.",
+  "locsync_col_eintrag": "Eintrag",
+  "locsync_col_wird_alias_von": "wird Alias von",
+  "locsync_col_uex_name": "Name bei UEX",
+  "locsync_note_neue_orte": "{n} neue Orte",
+  "locsync_note_fehlt": "bei UEX nicht mehr vorhanden",
+  "locsync_note_nicht_live": "bei UEX nicht LIVE / stillgelegt",
+  "locsync_note_bleibt": "bleibt unverändert",
+  "locsync_msg_zwischenzeitlich_geaendert": "Die Lagerort-Liste wurde zwischenzeitlich an anderer Stelle geändert. Die Vorschau wurde neu berechnet – bitte erneut prüfen. Es wurde nichts gespeichert.",
+  "locsync_err_konflikt": "Doppelte Bezeichnungen nach dem Abgleich: {names}. Bitte in der Vorschau anpassen oder abwählen. Es wurde nichts gespeichert.",
+  "locsync_err_sicherung": "Die Sicherung konnte nicht angelegt werden – es wurde nichts geändert.",
+  "locsync_msg_uebernommen": "Übernommen: {neu} neue Lagerorte, {ren} umbenannt/angeglichen, {dup} Duplikate zusammengeführt, {link} verknüpft. Sicherung wurde heruntergeladen.",
+  "locsync_err_keine_sicherung": "Keine Sicherung der Lagerort-Liste vorhanden.",
+  "locsync_msg_wiederhergestellt": "Vorherige Lagerort-Liste wiederhergestellt ({n} Lagerorte).",
+  "tooltip_loc_backup": "Stand vor dem letzten Abgleich: {date}, {n} Lagerorte",
+  "tooltip_loc_restore_confirm": "Zum Wiederherstellen der vorherigen Lagerort-Liste erneut klicken",
+  "tooltip_loc_alias": "Gespeichert als „{old}“ – dieselbe Station unter ihrer aktuellen Bezeichnung",
+  "tooltip_loc_uex": "Mit UEX verknüpft: {name}",
+  "label_loc_aliases": "auch: {names}",
   "btn_lagerorte_importieren": "Hinzufügen",
   "val_location_import_empty": "Keine gültigen Zeilen im Format System;Code;Name gefunden.",
   "msg_locations_imported": "{added} neu hinzugefügt, {skipped} bereits vorhanden (übersprungen).",
@@ -5780,6 +5845,54 @@ const I18N = {
   "panel_wikelo_import": "Import Wikelo trade offers",
   "panel_lagerort_import": "Import locations",
   "hint_lagerort_import": "Adds to the location list (existing ones are not replaced, existing system+code combinations are skipped). Format per line: System;Code;Name — lines starting with # are ignored.",
+  "panel_locsync": "Compare locations with UEX",
+  "hint_locsync": "Adds new systems, stations, cities as well as outposts and places with storage, cargo or trade to the location list – LIVE data from UEX only. No location is ever deleted. Renames are kept as aliases: saved stock, collectibles and projects remain unchanged and are shown under the new name. Download a full backup before comparing.",
+  "btn_locsync_start": "Start comparison with UEX",
+  "btn_locsync_restore": "↺ Restore previous location list",
+  "locsync_msg_lade": "Loading places from UEX …",
+  "locsync_err_abruf": "UEX is currently unreachable or returns unexpected data ({detail}). Nothing was changed – please try again later.",
+  "locsync_err_zu_wenig": "UEX returns suspiciously few places – comparison aborted, nothing was changed.",
+  "locsync_label_nur_live": "LIVE only",
+  "locsync_label_umfang": "Locations in catalog: {kat} · matching places on UEX: {uex}",
+  "locsync_msg_keine_aenderungen": "No changes needed – the location list matches UEX.",
+  "locsync_grp_new_station": "New stations and cities",
+  "locsync_grp_new_outpost": "New outposts",
+  "locsync_grp_new_poi": "New other places",
+  "locsync_grp_rename": "Renamed on UEX",
+  "locsync_grp_link": "Link with UEX",
+  "locsync_grp_align": "Align name with UEX",
+  "locsync_grp_duplicate": "Merge duplicate entries",
+  "locsync_grp_new_system": "New systems",
+  "locsync_grp_inactive": "No longer active on UEX",
+  "locsync_grp_unmatched": "No match on UEX",
+  "locsync_grp_hint_new_station": "Space stations and cities not yet in the list. System, code and name can be adjusted.",
+  "locsync_grp_hint_new_outpost": "Outposts with a cargo center, trade terminal or freight elevator. Untick what should not be offered as a location.",
+  "locsync_grp_hint_new_poi": "Other places (e.g. spaceports, logistics depots) with storage, cargo or trade.",
+  "locsync_grp_hint_rename": "UEX now lists this place under a new name. The catalog entry gets the new name; the old one stays valid as an alias. Saved entries are not changed.",
+  "locsync_grp_hint_link": "Existing locations are linked to the matching UEX place (only an ID in the catalog), so later renames can be detected reliably. The name does not change.",
+  "locsync_grp_hint_align": "Your name differs from the UEX name. If ticked, the UEX name is used and the previous one stays valid as an alias. Unticked by default.",
+  "locsync_grp_hint_duplicate": "Two entries mean the same place. If ticked, the duplicate disappears from the list and becomes an alias of the other; saved entries remain unchanged. Unticked by default.",
+  "locsync_grp_hint_new_system": "Systems added through new places.",
+  "locsync_grp_hint_inactive": "Linked places that UEX no longer lists as LIVE. They remain in the list.",
+  "locsync_grp_hint_unmatched": "There is no clear match on UEX for these locations. They remain unchanged in the list.",
+  "locsync_col_eintrag": "Entry",
+  "locsync_col_wird_alias_von": "becomes alias of",
+  "locsync_col_uex_name": "Name on UEX",
+  "locsync_note_neue_orte": "{n} new places",
+  "locsync_note_fehlt": "no longer on UEX",
+  "locsync_note_nicht_live": "not LIVE / decommissioned on UEX",
+  "locsync_note_bleibt": "remains unchanged",
+  "locsync_msg_zwischenzeitlich_geaendert": "The location list was changed elsewhere in the meantime. The preview has been recalculated – please check again. Nothing was saved.",
+  "locsync_err_konflikt": "Duplicate names after the comparison: {names}. Please adjust or untick them in the preview. Nothing was saved.",
+  "locsync_err_sicherung": "The backup could not be created – nothing was changed.",
+  "locsync_msg_uebernommen": "Applied: {neu} new locations, {ren} renamed/aligned, {dup} duplicates merged, {link} linked. A backup was downloaded.",
+  "locsync_err_keine_sicherung": "No backup of the location list available.",
+  "locsync_msg_wiederhergestellt": "Previous location list restored ({n} locations).",
+  "tooltip_loc_backup": "State before the last comparison: {date}, {n} locations",
+  "tooltip_loc_restore_confirm": "Click again to restore the previous location list",
+  "tooltip_loc_alias": "Saved as “{old}” – the same station under its current name",
+  "tooltip_loc_uex": "Linked with UEX: {name}",
+  "label_loc_aliases": "also: {names}",
   "btn_lagerorte_importieren": "Add",
   "val_location_import_empty": "No valid lines found in the System;Code;Name format.",
   "msg_locations_imported": "{added} newly added, {skipped} already existed (skipped).",
@@ -6966,6 +7079,54 @@ const I18N = {
   "panel_wikelo_import": "Importer les offres de Wikelo",
   "panel_lagerort_import": "Importer des lieux",
   "hint_lagerort_import": "Complète la liste des emplacements (les existants ne sont pas remplacés, les combinaisons système+code déjà présentes sont ignorées). Format par ligne : Système;Code;Nom — les lignes commençant par # sont ignorées.",
+  "panel_locsync": "Comparer les emplacements avec UEX",
+  "hint_locsync": "Ajoute à la liste des emplacements les nouveaux systèmes, stations, villes ainsi que les avant-postes et lieux avec stockage, fret ou commerce – uniquement des données LIVE d’UEX. Aucun emplacement n’est jamais supprimé. Les renommages sont gérés comme alias : stocks, objets de collection et projets enregistrés restent inchangés et s’affichent sous le nouveau nom. Téléchargez une sauvegarde complète avant la comparaison.",
+  "btn_locsync_start": "Lancer la comparaison avec UEX",
+  "btn_locsync_restore": "↺ Restaurer la liste d’emplacements précédente",
+  "locsync_msg_lade": "Chargement des lieux depuis UEX …",
+  "locsync_err_abruf": "UEX est actuellement injoignable ou renvoie des données inattendues ({detail}). Rien n’a été modifié – réessayez plus tard.",
+  "locsync_err_zu_wenig": "UEX renvoie étonnamment peu de lieux – comparaison interrompue, rien n’a été modifié.",
+  "locsync_label_nur_live": "LIVE uniquement",
+  "locsync_label_umfang": "Emplacements du catalogue : {kat} · lieux correspondants sur UEX : {uex}",
+  "locsync_msg_keine_aenderungen": "Aucune modification nécessaire – la liste correspond à UEX.",
+  "locsync_grp_new_station": "Nouvelles stations et villes",
+  "locsync_grp_new_outpost": "Nouveaux avant-postes",
+  "locsync_grp_new_poi": "Nouveaux autres lieux",
+  "locsync_grp_rename": "Renommés sur UEX",
+  "locsync_grp_link": "Lier à UEX",
+  "locsync_grp_align": "Aligner le nom sur UEX",
+  "locsync_grp_duplicate": "Fusionner les doublons",
+  "locsync_grp_new_system": "Nouveaux systèmes",
+  "locsync_grp_inactive": "Plus actifs sur UEX",
+  "locsync_grp_unmatched": "Sans correspondance sur UEX",
+  "locsync_grp_hint_new_station": "Stations spatiales et villes absentes de la liste. Système, code et nom peuvent être modifiés.",
+  "locsync_grp_hint_new_outpost": "Avant-postes avec centre de fret, terminal commercial ou monte-charge. Décochez ce qui ne doit pas être proposé.",
+  "locsync_grp_hint_new_poi": "Autres lieux (p. ex. spatioports, dépôts logistiques) avec stockage, fret ou commerce.",
+  "locsync_grp_hint_rename": "UEX indique ce lieu sous un nouveau nom. L’entrée du catalogue prend le nouveau nom ; l’ancien reste valide comme alias. Les entrées enregistrées ne sont pas modifiées.",
+  "locsync_grp_hint_link": "Les emplacements existants sont liés au lieu UEX correspondant (un identifiant dans le catalogue), pour détecter sûrement les renommages futurs. Le nom ne change pas.",
+  "locsync_grp_hint_align": "Votre nom diffère du nom UEX. Coché, le nom UEX est repris et l’ancien reste valide comme alias. Décoché par défaut.",
+  "locsync_grp_hint_duplicate": "Deux entrées désignent le même lieu. Coché, le doublon disparaît de la liste et devient un alias de l’autre ; les entrées enregistrées restent inchangées. Décoché par défaut.",
+  "locsync_grp_hint_new_system": "Systèmes ajoutés par de nouveaux lieux.",
+  "locsync_grp_hint_inactive": "Lieux liés qu’UEX n’indique plus comme LIVE. Ils restent dans la liste.",
+  "locsync_grp_hint_unmatched": "Aucune correspondance claire sur UEX pour ces emplacements. Ils restent inchangés dans la liste.",
+  "locsync_col_eintrag": "Entrée",
+  "locsync_col_wird_alias_von": "devient alias de",
+  "locsync_col_uex_name": "Nom sur UEX",
+  "locsync_note_neue_orte": "{n} nouveaux lieux",
+  "locsync_note_fehlt": "n’existe plus sur UEX",
+  "locsync_note_nicht_live": "pas LIVE / désaffecté sur UEX",
+  "locsync_note_bleibt": "reste inchangé",
+  "locsync_msg_zwischenzeitlich_geaendert": "La liste des emplacements a été modifiée ailleurs entre-temps. L’aperçu a été recalculé – veuillez vérifier à nouveau. Rien n’a été enregistré.",
+  "locsync_err_konflikt": "Noms en double après la comparaison : {names}. Veuillez les modifier ou les décocher dans l’aperçu. Rien n’a été enregistré.",
+  "locsync_err_sicherung": "La sauvegarde n’a pas pu être créée – rien n’a été modifié.",
+  "locsync_msg_uebernommen": "Appliqué : {neu} nouveaux emplacements, {ren} renommés/alignés, {dup} doublons fusionnés, {link} liés. Une sauvegarde a été téléchargée.",
+  "locsync_err_keine_sicherung": "Aucune sauvegarde de la liste des emplacements.",
+  "locsync_msg_wiederhergestellt": "Liste d’emplacements précédente restaurée ({n} emplacements).",
+  "tooltip_loc_backup": "État avant la dernière comparaison : {date}, {n} emplacements",
+  "tooltip_loc_restore_confirm": "Cliquer à nouveau pour restaurer la liste précédente",
+  "tooltip_loc_alias": "Enregistré sous « {old} » – la même station sous son nom actuel",
+  "tooltip_loc_uex": "Lié à UEX : {name}",
+  "label_loc_aliases": "aussi : {names}",
   "btn_lagerorte_importieren": "Ajouter",
   "val_location_import_empty": "Aucune ligne valide trouvée au format Système;Code;Nom.",
   "msg_locations_imported": "{added} nouveaux ajoutés, {skipped} déjà existants (ignorés).",
@@ -8655,6 +8816,8 @@ async function saveUserEdit(idx){
     document.getElementById('unifiedTemplateManagePanel').style.display = newRole==='owner' ? '' : 'none';
     if(newRole==='owner') renderUnifiedTemplateList();
     document.getElementById('locationImportPanel').style.display = newRole==='owner' ? '' : 'none';
+    document.getElementById('locSyncPanel').style.display = newRole==='owner' ? '' : 'none';
+    if(newRole==='owner') updateLocBackupButton();
     if(isAdminOrAbove) applyAdminPanelState();
     document.getElementById('orgSwitcherWrap').style.display = newRole==='owner' ? '' : 'none';
     // Ab v0.141: Verwaltung fuer alle Rollen (mindestens "Mein Konto").
@@ -10866,6 +11029,8 @@ function completeLogin(user){
   document.getElementById('wikeloImportPanel').style.display = user.role==='owner' ? '' : 'none';
   document.getElementById('unifiedTemplateManagePanel').style.display = user.role==='owner' ? '' : 'none';
   document.getElementById('locationImportPanel').style.display = user.role==='owner' ? '' : 'none';
+  document.getElementById('locSyncPanel').style.display = user.role==='owner' ? '' : 'none';
+  if(user.role==='owner') updateLocBackupButton();
   if(isOrgAdminOrAbove) applyAdminPanelState();
   document.getElementById('orgSwitcherWrap').style.display = user.role==='owner' ? '' : 'none';
   if(user.role==='owner'){ renderOrgSwitcher(); renderOrgManagementList(); renderTemplateCount(); renderWikeloCount(); updateBackupRestoreButtons(); renderUnifiedTemplateList(); }
@@ -11487,6 +11652,57 @@ function locLabel(loc){
 }
 
 // ============================================================
+// Lagerort-Aliase (ab v0.152, Nutzerwunsch 11. Dezember 2026, Variante B)
+// ------------------------------------------------------------
+// Benennt CIG/UEX einen Ort um, wird NICHT der gespeicherte Lagerort-Text
+// in Bestaenden, Sammelobjekten usw. umgeschrieben. Stattdessen traegt der
+// Katalogeintrag die alte Bezeichnung in "aliases". canonLoc() loest eine
+// alte Bezeichnung auf die aktuelle auf; Anzeige, Filter, Gruppierung,
+// Summen, Zusammenfuehren, Papierkorb und Konsistenzpruefung arbeiten mit
+// dem aufgeloesten Wert. Die Datensaetze selbst bleiben unveraendert
+// (beim Bearbeiten wird der alte Text beibehalten, solange der Lagerort
+// nicht bewusst geaendert wird -- siehe keepRawLoc()).
+// Aktuelle Bezeichnungen haben immer Vorrang vor Aliasen.
+// ============================================================
+let _locAliasCache = { ref: null, sig: '', map: new Map(), current: new Set() };
+function locAliasState(){
+  const sig = LOCATIONS.length + '|' + LOCATIONS.reduce((n,l)=> n + ((l && Array.isArray(l.aliases)) ? l.aliases.length : 0), 0);
+  if(_locAliasCache.ref !== LOCATIONS || _locAliasCache.sig !== sig){
+    const current = new Set(LOCATIONS.map(l=>locLabel(l)));
+    const map = new Map();
+    LOCATIONS.forEach(l=>{
+      const label = locLabel(l);
+      (Array.isArray(l.aliases) ? l.aliases : []).forEach(a=>{
+        if(a && !current.has(a) && !map.has(a)) map.set(a, label);
+      });
+    });
+    _locAliasCache = { ref: LOCATIONS, sig, map, current };
+  }
+  return _locAliasCache;
+}
+function invalidateLocAliases(){ _locAliasCache.ref = null; }
+function canonLoc(label){
+  if(!label) return label;
+  return locAliasState().map.get(label) || label;
+}
+function isLocAlias(label){ return !!label && locAliasState().map.has(label); }
+function isKnownLocLabel(label){ return !!label && locAliasState().current.has(canonLoc(label)); }
+// Anzeige: aktuelle Bezeichnung, bei alter Bezeichnung mit Hinweis-Symbol
+// (Tooltip nennt den gespeicherten Text).
+function locDisplayHtml(raw, short){
+  if(!raw) return escapeHtml(raw || '');
+  const c = canonLoc(raw);
+  const txt = short ? shortLocLabel(c) : c;
+  if(c === raw) return escapeHtml(txt);
+  return `${escapeHtml(txt)}<span class="loc-alias-mark" title="${escapeHtml(t('tooltip_loc_alias').replace('{old}', raw))}">↺</span>`;
+}
+// Beim Bearbeiten: entspricht die Auswahl der aktuellen Bezeichnung des
+// bisher gespeicherten (alten) Textes, bleibt der alte Text erhalten.
+function keepRawLoc(oldRaw, selected){
+  return (oldRaw && selected && oldRaw !== selected && canonLoc(oldRaw) === selected) ? oldRaw : selected;
+}
+
+// ============================================================
 // Sammelobjekte & Artefakte — Katalog mit Kategorie und optionalen
 // Qualitätsstufen je Objekt (leer = keine Qualitätsstufen).
 // ============================================================
@@ -11672,7 +11888,7 @@ function getFilteredCollectibles(){
   const kategorie = document.getElementById('coll-filterKategorie').value;
   const nurMarkierte = document.getElementById('coll-filterFlagged').checked;
   return collectibles.filter(c=>{
-    const matchesSearch = !q || [c.objekt, c.kategorie, c.standort, c.besitzer].join(' ').toLowerCase().includes(q);
+    const matchesSearch = !q || [c.objekt, c.kategorie, c.standort, canonLoc(c.standort), c.besitzer].join(' ').toLowerCase().includes(q);
     const matchesKategorie = !kategorie || c.kategorie === kategorie;
     const matchesFlagged = !nurMarkierte || !!c.flaggedForReview;
     return matchesSearch && matchesKategorie && matchesFlagged;
@@ -11740,7 +11956,7 @@ function renderCollectibles(){
         <td data-label="${t('col_kategorie')}">${escapeHtml(c.kategorie)}</td>
         <td data-label="${t('col_objekt')}">${escapeHtml(c.objekt)}${c.flaggedForReview ? ` <span class="badge" style="background:rgba(255,166,48,0.15);color:var(--accent);border:1px solid var(--accent);font-size:10px;cursor:help;" title="${t('tooltip_flagged_for_review')}">⚠ ${t('label_pruefen_vor_zuweisung')}</span> <button type="button" class="btn-icon" data-action="clear-flag" data-flag-id="${escapeHtml(c.id)}" data-flag-kind="collectible" title="${t('tooltip_geprueft_freigeben')}" style="padding:1px 6px;font-size:11px;">✓</button>` : ''}</td>
         <td data-label="${t('col_qualitaet_stufe2')}">${c.tier ? escapeHtml(c.tier) : '<span style="color:var(--ink-soft);">—</span>'}</td>
-        <td data-label="${t('col_lagerort')}"><span style="display:inline-flex;align-items:center;">${c.standort ? locationDot(c.standort)+escapeHtml(c.standort) : '<span style="color:var(--ink-soft);">—</span>'}</span></td>
+        <td data-label="${t('col_lagerort')}"><span style="display:inline-flex;align-items:center;">${c.standort ? locationDot(c.standort)+locDisplayHtml(c.standort) : '<span style="color:var(--ink-soft);">—</span>'}</span></td>
         <td data-label="${t('col_anzahl')}" class="qty-cell">${c.anzahl}</td>
         <td data-label="${t('col_besitzer2')}"><span style="display:inline-flex;align-items:center;">${c.besitzer ? userDot(c.besitzer)+escapeHtml(c.besitzer) : '<span style="color:var(--ink-soft);">—</span>'}</span></td>
         <td data-label="${t('col_projekt')}">${c.projekt ? `<span class="badge project-reserved">📌 ${escapeHtml(c.projekt)}${c.projektTyp==='private' ? ' ('+t('label_privat')+')' : ''}</span>` : '<span style="color:var(--ink-soft);">—</span>'}</td>
@@ -11868,7 +12084,7 @@ function renderCollectibles(){
           if(finalMenge == null) return; // Nutzer hat abgebrochen -- Bearbeiten-Modus bleibt offen
 
           const tier = tierSel ? tierSel.value : null;
-          const standort = standortSel ? standortSel.value : collectibles[idx].standort;
+          const standort = standortSel ? keepRawLoc(collectibles[idx].standort, standortSel.value) : collectibles[idx].standort;
           collectibles[idx] = {
             ...collectibles[idx],
             kategorie: newItem ? newItem.category : '',
@@ -12116,7 +12332,7 @@ async function transferCollectibleToPrivate(id, amount){
   const remainder = Math.round((full - moveAmount) * 1000) / 1000;
   const match = privateCollectibles.find(pc =>
     pc.owner === owner && pc.objekt === c.objekt && (pc.tier||'') === (c.tier||'') &&
-    (pc.standort||'') === (c.standort||'') && (pc.projekt||'') === (c.projekt||'') &&
+    (canonLoc(pc.standort)||'') === (canonLoc(c.standort)||'') && (pc.projekt||'') === (c.projekt||'') &&
     (!c.projekt || (pc.projektTyp||'shared') === 'shared')
   );
   const onBehalf = owner !== currentUser.username ? ` (ausgelöst von ${currentUser.username})` : '';
@@ -12206,7 +12422,7 @@ async function transferPrivateCollectible(id){
   // anderen Standort (die uebertragene Anzahl "wanderte" dorthin).
   const match = collectibles.find(pub =>
     pub.objekt === c.objekt && (pub.tier||'') === (c.tier||'') && (pub.projekt||'') === effektivesProjekt &&
-    pub.besitzer === currentUser.username && (pub.standort||'') === (c.standort||'')
+    pub.besitzer === currentUser.username && (canonLoc(pub.standort)||'') === (canonLoc(c.standort)||'')
   );
 
   let logDetail;
@@ -12256,7 +12472,7 @@ function getFilteredPrivateCollectibles(){
   const kategorie = document.getElementById('priv-coll-filterKategorie').value;
   const nurMarkiert = !!(document.getElementById('priv-coll-filterFlagged') || {}).checked;
   return myPrivateCollectibles().filter(c=>{
-    const matchesSearch = !q || [c.objekt, c.kategorie, c.standort].join(' ').toLowerCase().includes(q);
+    const matchesSearch = !q || [c.objekt, c.kategorie, c.standort, canonLoc(c.standort)].join(' ').toLowerCase().includes(q);
     const matchesKategorie = !kategorie || c.kategorie === kategorie;
     const matchesFlagged = !nurMarkiert || !!c.flaggedForReview;
     return matchesSearch && matchesKategorie && matchesFlagged;
@@ -12326,7 +12542,7 @@ function renderPrivateCollectibles(){
         <td data-label="${t('col_kategorie')}">${escapeHtml(c.kategorie)}</td>
         <td data-label="${t('col_objekt')}">${escapeHtml(c.objekt)}${c.assignedBy ? ` <span class="badge" style="background:rgba(0,229,255,0.15);color:var(--cyan);border:1px solid var(--cyan);font-size:10px;cursor:help;" title="${escapeHtml(t('tooltip_assigned_by').replace('{person}', c.assignedBy).replace('{date}', new Date(c.assignedAt).toLocaleDateString()))}">🎁 ${t('label_zugewiesen')}</span>` : ''}${c.flaggedForReview ? ` <span class="badge" style="background:rgba(255,166,48,0.15);color:var(--accent);border:1px solid var(--accent);font-size:10px;cursor:help;" title="${t('tooltip_flagged_for_review')}">⚠ ${t('label_pruefen_vor_zuweisung')}</span> <button type="button" class="btn-icon" data-action="clear-flag" data-flag-id="${escapeHtml(c.id)}" data-flag-kind="privCollectible" title="${t('tooltip_geprueft_freigeben')}" style="padding:1px 6px;font-size:11px;">✓</button>` : ''}</td>
         <td data-label="${t('col_qualitaet_stufe2')}">${c.tier ? escapeHtml(c.tier) : '<span style="color:var(--ink-soft);">—</span>'}</td>
-        <td data-label="${t('col_lagerort')}"><span style="display:inline-flex;align-items:center;">${c.standort ? locationDot(c.standort)+escapeHtml(c.standort) : '<span style="color:var(--ink-soft);">—</span>'}</span></td>
+        <td data-label="${t('col_lagerort')}"><span style="display:inline-flex;align-items:center;">${c.standort ? locationDot(c.standort)+locDisplayHtml(c.standort) : '<span style="color:var(--ink-soft);">—</span>'}</span></td>
         <td data-label="${t('col_anzahl')}" class="qty-cell">${c.anzahl}</td>
         <td data-label="${t('col_projekt')}">${c.projekt ? `<span class="badge project-reserved">📌 ${escapeHtml(c.projekt)}${c.projektTyp==='private' ? ' ('+t('label_privat')+')' : ''}</span>` : '<span style="color:var(--ink-soft);">—</span>'}</td>
         <td class="actions-cell">
@@ -12411,7 +12627,7 @@ function renderPrivateCollectibles(){
           if(finalMenge == null) return; // Nutzer hat abgebrochen -- Bearbeiten-Modus bleibt offen
 
           const tier = tierSel ? tierSel.value : null;
-          const standort = standortSel ? standortSel.value : privateCollectibles[idx].standort;
+          const standort = standortSel ? keepRawLoc(privateCollectibles[idx].standort, standortSel.value) : privateCollectibles[idx].standort;
           privateCollectibles[idx] = {
             ...privateCollectibles[idx],
             kategorie: newItem ? newItem.category : '',
@@ -12676,7 +12892,7 @@ function renderCatalogLists(){
       <div class="user-row">
         <div class="user-info">
           <span style="color:var(--ink-soft);font-size:11px;white-space:nowrap;">${escapeHtml(l.system)}</span>
-          <span>${escapeHtml(l.code)} – ${escapeHtml(l.name)}</span>
+          <span>${escapeHtml(l.code)} – ${escapeHtml(l.name)}${l.uexId ? ` <span class="loc-uex-badge" title="${escapeHtml(t('tooltip_loc_uex').replace('{name}', l.uexName || ''))}">UEX</span>` : ''}${(Array.isArray(l.aliases) && l.aliases.length) ? ` <span class="loc-alias-list">${escapeHtml(t('label_loc_aliases').replace('{names}', l.aliases.join(' · ')))}</span>` : ''}</span>
         </div>
         <div class="actions-cell"><button class="btn-icon" data-action="catalog-edit" data-kind="location" data-key="${escapeHtml(locLabel(l))}" title="${t('btn_edit')}">✎</button><button class="btn-icon danger" data-action="delete-location" data-idx="${idx}" title="${t('btn_delete')}">🗑</button></div>
       </div>
@@ -13122,10 +13338,10 @@ async function addLocation(){
 // privat), da diese ebenfalls einen Lagerort referenzieren koennen.
 function countLocationUsage(loc){
   const label = locLabel(loc);
-  const entriesCount = entries.filter(e=>e.lagerort===label).length;
-  const privateEntriesCount = privateEntries.filter(e=>e.lagerort===label).length;
-  const collectiblesCount = collectibles.filter(c=>c.standort===label).length;
-  const privateCollectiblesCount = privateCollectibles.filter(c=>c.standort===label).length;
+  const entriesCount = entries.filter(e=>canonLoc(e.lagerort)===label).length;
+  const privateEntriesCount = privateEntries.filter(e=>canonLoc(e.lagerort)===label).length;
+  const collectiblesCount = collectibles.filter(c=>canonLoc(c.standort)===label).length;
+  const privateCollectiblesCount = privateCollectibles.filter(c=>canonLoc(c.standort)===label).length;
   return {
     total: entriesCount + privateEntriesCount + collectiblesCount + privateCollectiblesCount,
     entriesCount, privateEntriesCount, collectiblesCount, privateCollectiblesCount
@@ -13142,10 +13358,10 @@ async function deleteLocation(idx){
   const usage = { total: 0 };
   try{
     usage.total = await removeCatalogUsageAllOrgs({
-      entries: e=>e.lagerort===label,
-      privateEntries: e=>e.lagerort===label,
-      collectibles: c=>c.standort===label,
-      privateCollectibles: c=>c.standort===label
+      entries: e=>canonLoc(e.lagerort)===label,
+      privateEntries: e=>canonLoc(e.lagerort)===label,
+      collectibles: c=>canonLoc(c.standort)===label,
+      privateCollectibles: c=>canonLoc(c.standort)===label
     });
   }catch(e){
     setStatusMsg(document.getElementById('locFormStatus'), t('msg_load_incomplete_abort'), true);
@@ -13442,7 +13658,7 @@ function buildStockBreakdownHTML(material, projekt){
   if(matching.length === 0){
     body = `<div class="stock-hover-empty">${t('empty_no_contributions')}</div>`;
   } else {
-    const sorted = [...matching].sort((a,b)=> (a.person||'').localeCompare(b.person||'') || (a.lagerort||'').localeCompare(b.lagerort||''));
+    const sorted = [...matching].sort((a,b)=> (a.person||'').localeCompare(b.person||'') || (canonLoc(a.lagerort)||'').localeCompare(canonLoc(b.lagerort)||''));
     // Ab 16. August 2026: eigene Spalte mit einem kleinen Button je
     // Zeile, um die Projekt-Zuordnung dieses EINEN Eintrags wieder zu
     // loesen (z.B. bei Verlust) -- nur sichtbar, wenn tatsaechlich ein
@@ -13454,7 +13670,7 @@ function buildStockBreakdownHTML(material, projekt){
     sorted.forEach(e=>{
       body += `<tr>
         <td><span style="display:inline-flex;align-items:center;">${userDot(e.person)}${escapeHtml(e.person||'–')}</span></td>
-        <td><span style="display:inline-flex;align-items:center;">${locationDot(e.lagerort)}${escapeHtml(shortLocLabel(e.lagerort))}</span></td>
+        <td><span style="display:inline-flex;align-items:center;">${locationDot(e.lagerort)}${locDisplayHtml(e.lagerort, true)}</span></td>
         <td class="qty-cell">${Math.round(e.menge*100)/100} ${e.einheit}</td>
         ${showUnlink ? `<td><button type="button" class="btn-icon danger" data-action="unlink-from-project" data-unlink-id="${escapeHtml(e.id)}" data-unlink-kind="${e.kind}" title="${t('tooltip_zuordnung_loesen')}" style="padding:2px 6px;font-size:12px;">✕</button></td>` : ''}
       </tr>`;
@@ -13475,12 +13691,12 @@ function buildTotalStockBreakdownHTML(material){
   if(matching.length === 0){
     body = `<div class="stock-hover-empty">${t('empty_no_contributions')}</div>`;
   } else {
-    const sorted = [...matching].sort((a,b)=> a.person.localeCompare(b.person) || a.lagerort.localeCompare(b.lagerort));
+    const sorted = [...matching].sort((a,b)=> a.person.localeCompare(b.person) || canonLoc(a.lagerort).localeCompare(canonLoc(b.lagerort)));
     body = `<table class="keep-table"><thead><tr><th style="width:26%;">Owner</th><th style="width:30%;">Loc</th><th style="width:24%;">${t('col_projekt')}</th><th style="width:20%;">${t('label_menge')}</th></tr></thead><tbody>`;
     sorted.forEach(e=>{
       body += `<tr>
         <td><span style="display:inline-flex;align-items:center;">${userDot(e.person)}${escapeHtml(e.person)}</span></td>
-        <td><span style="display:inline-flex;align-items:center;">${locationDot(e.lagerort)}${escapeHtml(shortLocLabel(e.lagerort))}</span></td>
+        <td><span style="display:inline-flex;align-items:center;">${locationDot(e.lagerort)}${locDisplayHtml(e.lagerort, true)}</span></td>
         <td>${e.projekt ? escapeHtml(e.projekt) : '<span style="color:var(--ink-soft);">—</span>'}</td>
         <td class="qty-cell">${Math.round(e.menge*100)/100} ${e.einheit}</td>
       </tr>`;
@@ -13512,12 +13728,12 @@ function buildNeedCoverageBreakdownHTML(need){
   if(matching.length === 0){
     body = `<div class="stock-hover-empty">${t('empty_no_contributions')}</div>`;
   } else {
-    const sorted = [...matching].sort((a,b)=> a.person.localeCompare(b.person) || a.lagerort.localeCompare(b.lagerort));
+    const sorted = [...matching].sort((a,b)=> a.person.localeCompare(b.person) || canonLoc(a.lagerort).localeCompare(canonLoc(b.lagerort)));
     body = `<table class="keep-table"><thead><tr><th style="width:26%;">Owner</th><th style="width:30%;">Loc</th><th style="width:24%;">${t('col_projekt')}</th><th style="width:20%;">${t('label_menge')}</th></tr></thead><tbody>`;
     sorted.forEach(e=>{
       body += `<tr>
         <td><span style="display:inline-flex;align-items:center;">${userDot(e.person)}${escapeHtml(e.person)}</span></td>
-        <td><span style="display:inline-flex;align-items:center;">${locationDot(e.lagerort)}${escapeHtml(shortLocLabel(e.lagerort))}</span></td>
+        <td><span style="display:inline-flex;align-items:center;">${locationDot(e.lagerort)}${locDisplayHtml(e.lagerort, true)}</span></td>
         <td>${e.projekt ? escapeHtml(e.projekt) : '<span style="color:var(--ink-soft);">—</span>'}</td>
         <td class="qty-cell">${Math.round(e.menge*100)/100} ${e.einheit}</td>
       </tr>`;
@@ -15595,7 +15811,7 @@ function renderCaptureAssignModal(){
     const sub = [
       it.kind === 'material' && it.qualitaet != null ? t('capture_assign_quality').replace('{q}', it.qualitaet) : null,
       `${it.amount} ${unit}`,
-      it.ort ? escapeHtml(shortLocLabel(it.ort)) : null,
+      it.ort ? locDisplayHtml(it.ort, true) : null,
       it.isPrivate ? t('capture_assign_tag_private') : null
     ].filter(Boolean).join(' · ');
     const rows = b.cands.map((c, ci)=>{
@@ -15823,7 +16039,7 @@ async function applyCaptureAssignment(blocks){
           // DERSELBEN Person und desselben Projektziels zusammenfuehren.
           const match = entries.find(e=>e !== rec &&
             e.material === rec.material && e.qualitaet === rec.qualitaet &&
-            e.lagerort === rec.lagerort && e.einheit === rec.einheit &&
+            canonLoc(e.lagerort) === canonLoc(rec.lagerort) && e.einheit === rec.einheit &&
             e.person === rec.person && (e.projekt||'') === c.ziel);
           if(match){
             match.menge = caRound(match.menge + c.amount);
@@ -17859,7 +18075,7 @@ function buildLocationSelectHTML(id, selected, extraClass){
     html += `<optgroup label="${escapeHtml(sys)}">`;
     LOCATIONS.filter(l=>l.system===sys).forEach(l=>{
       const label = locLabel(l);
-      html += `<option value="${escapeHtml(label)}" ${selected===label?'selected':''}>${escapeHtml(label)}</option>`;
+      html += `<option value="${escapeHtml(label)}" ${canonLoc(selected)===label?'selected':''}>${escapeHtml(label)}</option>`;
     });
     html += `</optgroup>`;
   });
@@ -18796,7 +19012,7 @@ async function renderDashboard(){
   checkProjectProgressNotifications();
 
   const materialarten = new Set(entries.map(e=>e.material)).size;
-  const lagerorte = new Set(entries.map(e=>e.lagerort)).size;
+  const lagerorte = new Set(entries.map(e=>canonLoc(e.lagerort))).size;
 
   const aktiveProjekte = projects.length;
   let avgProgress = null;
@@ -19539,7 +19755,7 @@ document.getElementById('btnAdd').addEventListener('click', async ()=>{
     const match = entries.find(e=>
       e.material === material &&
       e.qualitaet === qualitaet &&
-      e.lagerort === lagerort &&
+      canonLoc(e.lagerort) === canonLoc(lagerort) &&
       e.einheit === einheit &&
       e.person === person &&
       (e.projekt||'') === (projekt||'')
@@ -21911,8 +22127,8 @@ function getFiltered(){
   const reservierung = document.getElementById('filterReservierung').value;
   const nurMarkierte = document.getElementById('filterFlagged').checked;
   let list = entries.filter(e=>{
-    const matchesSearch = !q || [e.material, e.lagerort, e.person].join(' ').toLowerCase().includes(q);
-    const matchesLoc = !loc || e.lagerort === loc;
+    const matchesSearch = !q || [e.material, e.lagerort, canonLoc(e.lagerort), e.person].join(' ').toLowerCase().includes(q);
+    const matchesLoc = !loc || canonLoc(e.lagerort) === loc;
     const matchesQual = qual === '' || e.qualitaet >= parseFloat(qual);
     const matchesReservierung = !reservierung
       || (reservierung === 'frei' && !e.projekt)
@@ -21922,7 +22138,7 @@ function getFiltered(){
   });
   if(sortKey){
     list.sort((a,b)=>{
-      let va = a[sortKey], vb = b[sortKey];
+      let va = sortKey==='lagerort' ? canonLoc(a.lagerort) : a[sortKey], vb = sortKey==='lagerort' ? canonLoc(b.lagerort) : b[sortKey];
       if(typeof va === 'string'){ va = va.toLowerCase(); vb = vb.toLowerCase(); }
       if(va < vb) return -1*sortDir;
       if(va > vb) return 1*sortDir;
@@ -21935,7 +22151,7 @@ function getFiltered(){
 function updateFilterOptions(){
   const locSel = document.getElementById('filterLagerort');
   const current = locSel.value;
-  const locs = [...new Set(entries.map(e=>e.lagerort))].sort();
+  const locs = [...new Set(entries.map(e=>canonLoc(e.lagerort)))].sort();
   locSel.innerHTML = `<option value="">${t('filter_alle_lagerorte')}</option>` + locs.map(l=>`<option value="${escapeHtml(l)}">${escapeHtml(l)}</option>`).join('');
   locSel.value = locs.includes(current) ? current : '';
 }
@@ -22848,13 +23064,13 @@ document.getElementById('priv-filterReservierung').addEventListener('change', ()
 function exportPrivBestandCSV(){
   downloadCSV('privatbestand.csv',
     [t('col_material'), t('col_qualitaet'), t('col_menge'), t('col_einheit'), t('col_lagerort'), t('col_verantwortlicher'), t('col_projekt'), t('label_pruefen_vor_zuweisung')],
-    myPrivateEntries().map(e=>[e.material, e.qualitaet, e.menge, einheitLabel(e.einheit), e.lagerort, e.person, e.projekt ? e.projekt + (e.projektTyp === 'private' ? ' (' + t('label_privat') + ')' : '') : '', e.flaggedForReview ? t('label_pruefen_vor_zuweisung') : ''])
+    myPrivateEntries().map(e=>[e.material, e.qualitaet, e.menge, einheitLabel(e.einheit), canonLoc(e.lagerort), e.person, e.projekt ? e.projekt + (e.projektTyp === 'private' ? ' (' + t('label_privat') + ')' : '') : '', e.flaggedForReview ? t('label_pruefen_vor_zuweisung') : ''])
   );
 }
 function exportPrivCollectiblesCSV(){
   downloadCSV('sammelobjekte-privat.csv',
     [t('col_kategorie'), t('col_objekt'), t('col_qualitaet_stufe2'), t('col_lagerort'), t('col_anzahl'), t('col_projekt'), t('label_pruefen_vor_zuweisung')],
-    myPrivateCollectibles().map(c=>[c.kategorie, c.objekt, c.tier||'', c.standort||'', c.anzahl, c.projekt ? c.projekt + (c.projektTyp === 'private' ? ' (' + t('label_privat') + ')' : '') : '', c.flaggedForReview ? t('label_pruefen_vor_zuweisung') : ''])
+    myPrivateCollectibles().map(c=>[c.kategorie, c.objekt, c.tier||'', canonLoc(c.standort)||'', c.anzahl, c.projekt ? c.projekt + (c.projektTyp === 'private' ? ' (' + t('label_privat') + ')' : '') : '', c.flaggedForReview ? t('label_pruefen_vor_zuweisung') : ''])
   );
 }
 function exportPrivProjectsCSV(){
@@ -24634,6 +24850,543 @@ async function applyScmdbPreview(){
   setStatusMsg(document.getElementById('scmdbAutoStatus'), summary + (catalogOk ? '' : ' ' + t('scmdb_msg_katalog_fehler')), !catalogOk);
 }
 
+// ============================================================
+// Lagerort-Abgleich mit UEX (ab v0.152, Nutzerwunsch 11. Dezember 2026)
+// ------------------------------------------------------------
+// Ergaenzt den globalen Lagerort-Katalog um neue Systeme/Orte aus der
+// UEX-Datenbank (dieselbe Quelle wie die Marktpreise, direkt im Browser
+// abrufbar). Regeln (mit dem Nutzer abgestimmt):
+// - Nur LIVE: is_available_live=1, sichtbar, nicht stillgelegt.
+// - Stationen und Staedte immer; Aussenposten und sonstige Orte nur mit
+//   Frachtzentrum, Handelsterminal oder Frachtaufzug (Lager/Fracht/Handel).
+// - Bezeichnung neuer Orte: voller UEX-Name (wie bei den meisten
+//   bestehenden Eintraegen, z. B. "Port Tressler"); L-Punkte wie bisher
+//   "ARC-L1" + "Wide Forest Station". Urspruenglich war "Kurzname als
+//   Code" abgesprochen; die echten UEX-Kurznamen sind aber teils fehlerhaft
+//   ("Wikela Dasi", "Bontiful") oder irrefuehrend ("Samson" fuer Shady
+//   Glen), daher der volle Name. In der Vorschau editierbar.
+// - Umbenennungen werden NICHT in die Datensaetze geschrieben, sondern als
+//   Alias am Katalogeintrag gefuehrt (Variante B, siehe canonLoc()).
+// - Es wird nie ein Lagerort geloescht.
+// Jeder verknuepfte Eintrag merkt sich uexId/uexKind/uexName, damit spaetere
+// Umbenennungen eindeutig erkannt werden.
+// ============================================================
+const UEX_LOC_BASE = 'https://api.uexcorp.space/2.0/';
+const UEX_LOC_SOURCES = [
+  { kind: 'station', ep: 'space_stations', always: true },
+  { kind: 'city',    ep: 'cities',         always: true },
+  { kind: 'outpost', ep: 'outposts',       always: false },
+  { kind: 'poi',     ep: 'poi',            always: false }
+];
+const LOCSYNC_GROUPS = [
+  { id: 'new_station', on: true },
+  { id: 'new_outpost', on: true },
+  { id: 'new_poi',     on: true },
+  { id: 'rename',    on: true  },
+  { id: 'link',      on: true  },
+  { id: 'align',     on: false },
+  { id: 'duplicate', on: false },
+  { id: 'new_system', info: true },
+  { id: 'inactive',  info: true },
+  { id: 'unmatched', info: true }
+];
+
+function locsyncClean(s){ return String(s == null ? '' : s).replace(/ /g, ' ').replace(/\s+/g, ' ').trim(); }
+function locsyncNorm(s){
+  return locsyncClean(s).toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '');
+}
+function locsyncStripParen(s){ return locsyncClean(s).replace(/\s*\([^)]*\)\s*$/, '').trim(); }
+function locsyncFlag(v){ return v === 1 || v === true || v === '1'; }
+
+// Rohdaten (UEX-Antworten je Endpunkt) -> einheitliche, gefilterte Liste.
+// raw = { star_systems: {data:[...]}, space_stations: {...}, ... }
+function normalizeUexLocations(raw){
+  const sysData = raw && raw.star_systems && Array.isArray(raw.star_systems.data) ? raw.star_systems.data : null;
+  if(!sysData) throw new Error('star_systems');
+  const systemsById = new Map();
+  sysData.forEach(s=>{ if(s && s.id != null) systemsById.set(s.id, s); });
+  const items = [];
+  UEX_LOC_SOURCES.forEach(src=>{
+    const block = raw[src.ep];
+    if(!block || !Array.isArray(block.data)) throw new Error(src.ep);
+    block.data.forEach(r=>{
+      if(!r || r.id == null || !locsyncClean(r.name)) return;
+      const sys = systemsById.get(r.id_star_system);
+      const systemName = locsyncClean(r.star_system_name || (sys && sys.name) || '');
+      const sysLive = sys ? (locsyncFlag(sys.is_available_live) && locsyncFlag(sys.is_visible)) : true;
+      const live = locsyncFlag(r.is_available_live) && locsyncFlag(r.is_visible) && !locsyncFlag(r.is_decommissioned) && sysLive;
+      const storage = locsyncFlag(r.has_cargo_center) || locsyncFlag(r.has_trade_terminal) || locsyncFlag(r.has_freight_elevator);
+      // Sonstige Orte, die zu einer Station/Stadt/einem Aussenposten
+      // gehoeren, sind bereits ueber diesen erfasst.
+      const partOfOther = src.kind === 'poi' && ((r.id_space_station|0) > 0 || (r.id_city|0) > 0 || (r.id_outpost|0) > 0);
+      items.push({
+        uexId: src.kind + ':' + r.id, kind: src.kind,
+        name: locsyncClean(r.name), nickname: locsyncClean(r.nickname || r.code || ''),
+        system: systemName, live, relevant: live && !partOfOther && (src.always || storage)
+      });
+    });
+  });
+  return { items, systems: [...new Set(items.filter(i=>i.relevant).map(i=>i.system).filter(Boolean))] };
+}
+
+// Vorschlag fuer Code/Name eines neuen Orts.
+function uexDeriveCodeName(item){
+  const name = item.name, nick = item.nickname;
+  if(item.kind === 'station' && /^[A-Z]{3}-L\d+$/.test(nick) && name.startsWith(nick + ' ')){
+    return { code: nick, name: name.slice(nick.length + 1).trim() };
+  }
+  return { code: name, name: name };
+}
+
+function locsyncExistingKeys(loc){
+  const label = locLabel(loc);
+  const keys = new Map(); // key -> score
+  const put = (k, sc)=>{ if(k && (!keys.has(k) || keys.get(k) < sc)) keys.set(k, sc); };
+  put(locsyncNorm(label), 3);
+  put(locsyncNorm(locsyncStripParen(label)), 3);
+  put(locsyncNorm((loc.code||'') + ' ' + (loc.name||'')), 2);
+  put(locsyncNorm(loc.code), 1);
+  put(locsyncNorm(locsyncStripParen(loc.code)), 1);
+  return keys;
+}
+function locsyncUexKeys(item){
+  const base = [item.name, locsyncStripParen(item.name), item.nickname, locsyncStripParen(item.nickname)];
+  // "Ruin Station" soll auch zu einem Eintrag "Ruin" passen
+  base.slice().forEach(x=>{ const m = /^(.+?)\s+station$/i.exec(x || ''); if(m) base.push(m[1]); });
+  return new Set(base.map(locsyncNorm).filter(Boolean));
+}
+
+// Kernstueck: vergleicht den Katalog (Array wie LOCATIONS) mit der
+// normalisierten UEX-Liste. Veraendert nichts, liefert nur Zeilen.
+function computeLocSyncDiff(locations, uex){
+  const rows = [];
+  let seq = 0;
+  const add = r=>{ r.id = 'l' + (++seq); rows.push(r); return r; };
+  const byUexId = new Map(uex.items.map(i=>[i.uexId, i]));
+  const sysEq = (a, b)=> locsyncClean(a).toLowerCase() === locsyncClean(b).toLowerCase();
+  const claimed = new Map(); // uexId -> index in locations
+
+  // 1) Bereits verknuepfte Eintraege
+  locations.forEach((loc, idx)=>{
+    if(!loc.uexId) return;
+    const it = byUexId.get(loc.uexId);
+    if(!it || !it.live){
+      add({ group: 'inactive', locIndex: idx, label: locLabel(loc), system: loc.system, note: it ? 'not_live' : 'missing' });
+      if(it) claimed.set(it.uexId, idx);
+      return;
+    }
+    claimed.set(it.uexId, idx);
+    if(loc.uexName && it.name !== loc.uexName){
+      const cn = uexDeriveCodeName(it);
+      add({ group: 'rename', locIndex: idx, label: locLabel(loc), system: loc.system, uexId: it.uexId, uexKind: it.kind, uexName: it.name,
+        code: cn.code, name: cn.name, newLabel: locLabel(cn), oldUexName: loc.uexName });
+    }
+  });
+
+  // 2) Noch nicht verknuepfte Eintraege ueber Namen zuordnen (erster Lauf)
+  const candidates = []; // {idx, uexId, score}
+  locations.forEach((loc, idx)=>{
+    if(loc.uexId) return;
+    const keys = locsyncExistingKeys(loc);
+    let best = null, bestScore = 0, tie = false;
+    uex.items.forEach(it=>{
+      if(!it.relevant && !it.live) return;
+      if(!sysEq(it.system, loc.system)) return;
+      const uk = locsyncUexKeys(it);
+      let sc = 0;
+      keys.forEach((score, k)=>{ if(uk.has(k) && score > sc) sc = score; });
+      if(sc > bestScore){ best = it; bestScore = sc; tie = false; }
+      else if(sc && sc === bestScore && best && best.uexId !== it.uexId){ tie = true; }
+    });
+    if(best && !tie) candidates.push({ idx, uexId: best.uexId, score: bestScore });
+  });
+  const byTarget = new Map();
+  candidates.forEach(c=>{
+    if(!byTarget.has(c.uexId)) byTarget.set(c.uexId, []);
+    byTarget.get(c.uexId).push(c);
+  });
+  const linkedIdx = new Set();
+  byTarget.forEach((list, uexId)=>{
+    const it = byUexId.get(uexId);
+    // Ziel bereits durch einen verknuepften Eintrag belegt -> alle als Duplikat
+    let main = claimed.has(uexId) ? null : list.slice().sort((a,b)=> b.score - a.score || a.idx - b.idx)[0];
+    if(main){
+      claimed.set(uexId, main.idx);
+      linkedIdx.add(main.idx);
+      const loc = locations[main.idx];
+      add({ group: 'link', locIndex: main.idx, label: locLabel(loc), system: loc.system, uexId, uexKind: it.kind, uexName: it.name });
+      const cn = uexDeriveCodeName(it);
+      if(locLabel(cn) !== locLabel(loc) && it.live){
+        add({ group: 'align', locIndex: main.idx, label: locLabel(loc), system: loc.system, uexId, uexKind: it.kind, uexName: it.name,
+          code: cn.code, name: cn.name, newLabel: locLabel(cn) });
+      }
+    }
+    const mainIdx = claimed.get(uexId);
+    list.forEach(c=>{
+      if(main && c.idx === main.idx) return;
+      linkedIdx.add(c.idx);
+      add({ group: 'duplicate', locIndex: c.idx, label: locLabel(locations[c.idx]), system: locations[c.idx].system,
+        mainIndex: mainIdx, mainLabel: locLabel(locations[mainIdx]) });
+    });
+  });
+
+  // 3) Eintraege ohne Gegenstueck bei UEX (bleiben unveraendert)
+  locations.forEach((loc, idx)=>{
+    if(loc.uexId || linkedIdx.has(idx)) return;
+    add({ group: 'unmatched', locIndex: idx, label: locLabel(loc), system: loc.system });
+  });
+
+  // 4) Neue Orte
+  const existingLabels = new Set();
+  locations.forEach(l=>{ existingLabels.add(locLabel(l).toLowerCase()); (l.aliases||[]).forEach(a=>existingLabels.add(String(a).toLowerCase())); });
+  const knownSystems = new Set(locations.map(l=>locsyncClean(l.system).toLowerCase()));
+  const newSystems = new Map();
+  const proposed = new Set();
+  const kindRank = { station: 0, city: 1, outpost: 2, poi: 3 };
+  uex.items.slice().sort((a,b)=> kindRank[a.kind] - kindRank[b.kind]).forEach(it=>{
+    if(!it.relevant || claimed.has(it.uexId)) return;
+    const cn = uexDeriveCodeName(it);
+    const label = locLabel(cn);
+    // Derselbe Ort kann bei UEX unter zwei Arten stehen (z. B. Aussenposten
+    // und sonstiger Ort) -- nur einmal vorschlagen.
+    const pk = it.system.toLowerCase() + '|' + locsyncNorm(label);
+    if(proposed.has(pk)) return;
+    proposed.add(pk);
+    if(existingLabels.has(label.toLowerCase())) return;
+    if(!knownSystems.has(it.system.toLowerCase())){
+      newSystems.set(it.system, (newSystems.get(it.system) || 0) + 1);
+    }
+    const grp = (it.kind === 'station' || it.kind === 'city') ? 'new_station' : (it.kind === 'outpost' ? 'new_outpost' : 'new_poi');
+    add({ group: grp, locIndex: null, label, system: it.system, uexId: it.uexId, uexKind: it.kind, uexName: it.name, code: cn.code, name: cn.name });
+  });
+  newSystems.forEach((n, sys)=> add({ group: 'new_system', locIndex: null, label: sys, system: sys, count: n }));
+  return { rows };
+}
+
+// Wendet die ausgewaehlten Zeilen auf eine KOPIE des Katalogs an.
+// overrides: Map Zeilen-ID -> {system, code, name}
+function applyLocSyncDiff(locations, diff, selected, overrides){
+  const out = JSON.parse(JSON.stringify(locations));
+  const stats = { new_loc: 0, rename: 0, link: 0, align: 0, duplicate: 0 };
+  const isNew = r=> r.group === 'new_station' || r.group === 'new_outpost' || r.group === 'new_poi';
+  const chosen = diff.rows.filter(r=>selected.has(r.id));
+  const removeIdx = new Set();
+  const addAlias = (loc, label)=>{
+    if(!label) return;
+    loc.aliases = Array.isArray(loc.aliases) ? loc.aliases : [];
+    if(!loc.aliases.includes(label) && label !== locLabel(loc)) loc.aliases.push(label);
+  };
+  // Verknuepfen zuerst (Grundlage fuer Angleichen)
+  chosen.filter(r=>r.group === 'link').forEach(r=>{
+    const loc = out[r.locIndex];
+    loc.uexId = r.uexId; loc.uexKind = r.uexKind; loc.uexName = r.uexName;
+    stats.link++;
+  });
+  chosen.filter(r=>r.group === 'rename' || r.group === 'align').forEach(r=>{
+    const loc = out[r.locIndex];
+    const ov = (overrides && overrides.get(r.id)) || {};
+    const oldLabel = locLabel(loc);
+    const code = locsyncClean(ov.code != null ? ov.code : r.code), name = locsyncClean(ov.name != null ? ov.name : r.name);
+    if(!code || !name) return;
+    loc.code = code; loc.name = name;
+    addAlias(loc, oldLabel);
+    loc.uexId = r.uexId; loc.uexKind = r.uexKind; loc.uexName = r.uexName;
+    stats[r.group]++;
+  });
+  chosen.filter(r=>r.group === 'duplicate').forEach(r=>{
+    if(r.mainIndex == null || removeIdx.has(r.mainIndex)) return;
+    const dup = out[r.locIndex], main = out[r.mainIndex];
+    addAlias(main, locLabel(dup));
+    (dup.aliases || []).forEach(a=>addAlias(main, a));
+    removeIdx.add(r.locIndex);
+    stats.duplicate++;
+  });
+  let result = out.filter((_, i)=>!removeIdx.has(i));
+  chosen.filter(isNew).forEach(r=>{
+    const ov = (overrides && overrides.get(r.id)) || {};
+    const system = locsyncClean(ov.system != null ? ov.system : r.system);
+    const code = locsyncClean(ov.code != null ? ov.code : r.code), name = locsyncClean(ov.name != null ? ov.name : r.name);
+    if(!system || !code || !name) return;
+    result.push({ system, code, name, uexId: r.uexId, uexKind: r.uexKind, uexName: r.uexName });
+    stats.new_loc++;
+  });
+  // Sicherheitsnetz: keine doppelten aktuellen Bezeichnungen
+  const seen = new Set();
+  const conflicts = [];
+  result.forEach(l=>{ const k = locLabel(l).toLowerCase(); if(seen.has(k)) conflicts.push(locLabel(l)); seen.add(k); });
+  return { locations: result, stats, conflicts };
+}
+
+
+// ---------- Oberflaeche des Lagerort-Abgleichs mit UEX (ab v0.152) ----------
+const LOCATIONS_BACKUP_KEY = 'locations-list-backup';
+let locSyncState = null; // { diff, uex, fingerprint, selected:Set, overrides:Map, fetchedAt }
+
+async function fetchUexLocationsRaw(){
+  const eps = ['star_systems', ...UEX_LOC_SOURCES.map(s=>s.ep)];
+  const raw = {};
+  for(const ep of eps){
+    const resp = await fetch(UEX_LOC_BASE + ep, { cache: 'no-store' });
+    if(!resp.ok) throw new Error(ep + ' HTTP ' + resp.status);
+    const j = await resp.json();
+    if(!j || !Array.isArray(j.data)) throw new Error(ep + ' format');
+    raw[ep] = j;
+  }
+  return raw;
+}
+
+async function reloadLocationsFresh(){
+  locationsLoaded = false;
+  await loadLocations();
+  invalidateLocAliases();
+}
+
+async function updateLocBackupButton(){
+  const btn = document.getElementById('btnLocSyncRestore');
+  if(!btn) return;
+  try{
+    const res = await window.storage.get(LOCATIONS_BACKUP_KEY, true);
+    btn.style.display = (res && res.value) ? '' : 'none';
+    if(res && res.value){
+      const b = JSON.parse(res.value);
+      btn.title = t('tooltip_loc_backup').replace('{date}', b.savedAt ? formatImportTimestamp(b.savedAt) : '–').replace('{n}', (b.locations || []).length);
+    }
+  }catch(e){ btn.style.display = 'none'; }
+}
+
+document.getElementById('btnLocSyncStart').addEventListener('click', async ()=>{
+  const statusEl = document.getElementById('locSyncStatus');
+  if(!currentUser || currentUser.role !== 'owner'){ setStatusMsg(statusEl, t('val_nur_owner'), true); return; }
+  setStatusMsg(statusEl, t('locsync_msg_lade'), false);
+  let uex;
+  try{
+    uex = normalizeUexLocations(await fetchUexLocationsRaw());
+  }catch(e){
+    locSyncState = null; renderLocSyncPreview();
+    setStatusMsg(statusEl, t('locsync_err_abruf').replace('{detail}', String(e && e.message || e)), true);
+    return;
+  }
+  if(uex.items.filter(i=>i.relevant).length < 20){
+    setStatusMsg(statusEl, t('locsync_err_zu_wenig'), true);
+    return;
+  }
+  await reloadLocationsFresh();
+  locSyncStartPreview(uex);
+  setStatusMsg(statusEl, t('scmdb_msg_vorschau_bereit'), false);
+});
+document.getElementById('btnLocSyncRestore').addEventListener('click', ()=>{
+  const btn = document.getElementById('btnLocSyncRestore');
+  armConfirm(btn, ()=>{ restoreLocationsBackup(); }, t('tooltip_loc_restore_confirm'));
+});
+
+function locSyncStartPreview(uex){
+  const diff = computeLocSyncDiff(LOCATIONS, uex);
+  const selected = new Set();
+  diff.rows.forEach(r=>{ const g = LOCSYNC_GROUPS.find(x=>x.id === r.group); if(g && g.on) selected.add(r.id); });
+  locSyncState = { diff, uex, fingerprint: JSON.stringify(LOCATIONS), selected, overrides: new Map(), fetchedAt: new Date().toISOString() };
+  renderLocSyncPreview();
+}
+
+function locSyncGroupRows(gid){ return locSyncState.diff.rows.filter(r=>r.group === gid); }
+function locSyncIsNewGroup(gid){ return gid === 'new_station' || gid === 'new_outpost' || gid === 'new_poi'; }
+
+function renderLocSyncPreview(){
+  const box = document.getElementById('locSyncPreview');
+  if(!locSyncState){ box.innerHTML = ''; return; }
+  const { diff, selected, overrides } = locSyncState;
+  const systems = [...new Set(LOCATIONS.map(l=>l.system).concat(locSyncState.uex.systems))].sort((a,b)=>a.localeCompare(b));
+  const changeTotal = diff.rows.filter(r=>{ const g = LOCSYNC_GROUPS.find(x=>x.id === r.group); return g && !g.info; }).length;
+  let html = `<div class="scmdb-preview">
+    <datalist id="locSyncSystemList">${systems.map(s=>`<option value="${escapeHtml(s)}">`).join('')}</datalist>
+    <div class="user-note scmdb-source"><strong>${escapeHtml(t('scmdb_label_quelle'))}:</strong> UEX (api.uexcorp.space) · ${escapeHtml(t('locsync_label_nur_live'))} · ${escapeHtml(formatImportTimestamp(locSyncState.fetchedAt))}<br>
+    ${escapeHtml(t('locsync_label_umfang').replace('{kat}', LOCATIONS.length).replace('{uex}', locSyncState.uex.items.filter(i=>i.relevant).length))}</div>`;
+  if(changeTotal === 0) html += `<div class="user-note" style="color:var(--ok, #2ee59d);">${escapeHtml(t('locsync_msg_keine_aenderungen'))}</div>`;
+
+  LOCSYNC_GROUPS.forEach(g=>{
+    const rows = locSyncGroupRows(g.id);
+    if(!rows.length) return;
+    const sel = rows.filter(r=>selected.has(r.id)).length;
+    html += `<details class="scmdb-group" data-group="${g.id}" ${(!g.info || rows.length <= 25) ? 'open' : ''}>
+      <summary>${g.info ? '' : `<input type="checkbox" class="locsync-group-toggle" data-group="${g.id}" ${sel === rows.length ? 'checked' : ''} title="${escapeHtml(t('scmdb_tooltip_alle'))}">`}
+        <span class="scmdb-group-title">${escapeHtml(t('locsync_grp_' + g.id))}</span>
+        <span class="scmdb-group-count" data-lcount="${g.id}">${g.info ? rows.length : sel + ' / ' + rows.length}</span></summary>
+      <div class="user-note" style="margin:4px 0 8px;">${escapeHtml(t('locsync_grp_hint_' + g.id))}</div>
+      <div class="scmdb-table-wrap"><table class="summary-table scmdb-table"><thead><tr>
+        ${g.info ? '' : '<th style="width:28px;"></th>'}
+        <th>${escapeHtml(t('label_system'))}</th>`;
+    if(locSyncIsNewGroup(g.id)) html += `<th>${escapeHtml(t('label_code'))}</th><th>${escapeHtml(t('label_name'))}</th>`;
+    else if(g.id === 'rename' || g.id === 'align') html += `<th>${escapeHtml(t('scmdb_col_bisher'))}</th><th>${escapeHtml(t('label_code'))}</th><th>${escapeHtml(t('label_name'))}</th>`;
+    else if(g.id === 'duplicate') html += `<th>${escapeHtml(t('locsync_col_eintrag'))}</th><th>${escapeHtml(t('locsync_col_wird_alias_von'))}</th>`;
+    else if(g.id === 'link') html += `<th>${escapeHtml(t('locsync_col_eintrag'))}</th><th>${escapeHtml(t('locsync_col_uex_name'))}</th>`;
+    else html += `<th>${escapeHtml(g.id === 'new_system' ? t('label_system') : t('locsync_col_eintrag'))}</th><th>${escapeHtml(t('scmdb_col_hinweis'))}</th>`;
+    html += `</tr></thead><tbody>`;
+    rows.forEach(r=>{
+      const ov = overrides.get(r.id) || {};
+      const cb = g.info ? '' : `<td><input type="checkbox" class="locsync-row" data-id="${r.id}" ${selected.has(r.id) ? 'checked' : ''}></td>`;
+      const inp = (field, val, list)=> `<input type="text" class="locsync-field" data-id="${r.id}" data-field="${field}" ${list ? `list="${list}"` : ''} value="${escapeHtml(ov[field] != null ? ov[field] : val)}" style="min-width:110px;">`;
+      if(locSyncIsNewGroup(g.id)){
+        html += `<tr>${cb}<td>${inp('system', r.system, 'locSyncSystemList')}</td><td>${inp('code', r.code)}</td><td>${inp('name', r.name)}</td></tr>`;
+      } else if(g.id === 'rename' || g.id === 'align'){
+        html += `<tr>${cb}<td>${escapeHtml(r.system)}</td><td class="material-name">${escapeHtml(r.label)}</td><td>${inp('code', r.code)}</td><td>${inp('name', r.name)}</td></tr>`;
+      } else if(g.id === 'duplicate'){
+        html += `<tr>${cb}<td>${escapeHtml(r.system)}</td><td class="material-name">${escapeHtml(r.label)}</td><td>${escapeHtml(r.mainLabel)}</td></tr>`;
+      } else if(g.id === 'link'){
+        html += `<tr>${cb}<td>${escapeHtml(r.system)}</td><td class="material-name">${escapeHtml(r.label)}</td><td>${escapeHtml(r.uexName)}</td></tr>`;
+      } else if(g.id === 'new_system'){
+        html += `<tr><td>${escapeHtml(r.system)}</td><td>${escapeHtml(r.label)}</td><td>${escapeHtml(t('locsync_note_neue_orte').replace('{n}', r.count))}</td></tr>`;
+      } else {
+        const note = g.id === 'inactive' ? t(r.note === 'missing' ? 'locsync_note_fehlt' : 'locsync_note_nicht_live') : t('locsync_note_bleibt');
+        html += `<tr><td>${escapeHtml(r.system)}</td><td class="material-name">${escapeHtml(r.label)}</td><td>${escapeHtml(note)}</td></tr>`;
+      }
+    });
+    html += `</tbody></table></div></details>`;
+  });
+  html += `<div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;">
+      <button type="button" class="btn-primary" id="btnLocSyncApply" ${changeTotal === 0 ? 'disabled' : ''}>${escapeHtml(t('scmdb_btn_uebernehmen'))}</button>
+      <button type="button" class="btn-ghost" id="btnLocSyncReport">${escapeHtml(t('scmdb_btn_bericht'))}</button>
+      <button type="button" class="btn-ghost" id="btnLocSyncDiscard">${escapeHtml(t('scmdb_btn_verwerfen'))}</button>
+    </div>
+    <div class="status-msg" id="locSyncApplyStatus"></div></div>`;
+  box.innerHTML = html;
+  updateLocSyncCounts();
+}
+
+function updateLocSyncCounts(){
+  if(!locSyncState) return;
+  LOCSYNC_GROUPS.forEach(g=>{
+    if(g.info) return;
+    const rows = locSyncGroupRows(g.id);
+    if(!rows.length) return;
+    const sel = rows.filter(r=>locSyncState.selected.has(r.id)).length;
+    const el = document.querySelector(`#locSyncPreview [data-lcount="${g.id}"]`);
+    if(el) el.textContent = sel + ' / ' + rows.length;
+    const tg = document.querySelector(`#locSyncPreview .locsync-group-toggle[data-group="${g.id}"]`);
+    if(tg){ tg.checked = sel === rows.length; tg.indeterminate = sel > 0 && sel < rows.length; }
+  });
+  const btn = document.getElementById('btnLocSyncApply');
+  if(btn && btn.dataset.confirming !== '1'){
+    const n = locSyncState.diff.rows.filter(r=>locSyncState.selected.has(r.id)).length;
+    btn.textContent = t('scmdb_btn_uebernehmen') + ` (${n})`;
+    btn.disabled = n === 0;
+  }
+}
+
+const locSyncBox = document.getElementById('locSyncPreview');
+locSyncBox.addEventListener('change', (e)=>{
+  if(!locSyncState) return;
+  const el = e.target;
+  if(el.classList.contains('locsync-row')){
+    if(el.checked) locSyncState.selected.add(el.dataset.id); else locSyncState.selected.delete(el.dataset.id);
+    updateLocSyncCounts();
+  } else if(el.classList.contains('locsync-group-toggle')){
+    locSyncGroupRows(el.dataset.group).forEach(r=>{ if(el.checked) locSyncState.selected.add(r.id); else locSyncState.selected.delete(r.id); });
+    document.querySelectorAll(`#locSyncPreview details[data-group="${el.dataset.group}"] .locsync-row`).forEach(cb=>{ cb.checked = el.checked; });
+    updateLocSyncCounts();
+  }
+});
+locSyncBox.addEventListener('input', (e)=>{
+  if(!locSyncState) return;
+  const el = e.target;
+  if(!el.classList.contains('locsync-field')) return;
+  if(!locSyncState.overrides.has(el.dataset.id)) locSyncState.overrides.set(el.dataset.id, {});
+  locSyncState.overrides.get(el.dataset.id)[el.dataset.field] = el.value;
+});
+locSyncBox.addEventListener('click', (e)=>{
+  const btn = e.target.closest('button');
+  if(!btn || !locSyncState) return;
+  if(btn.id === 'btnLocSyncDiscard'){
+    locSyncState = null; renderLocSyncPreview();
+    setStatusMsg(document.getElementById('locSyncStatus'), t('scmdb_msg_verworfen'), false);
+  } else if(btn.id === 'btnLocSyncReport'){
+    const { diff, selected } = locSyncState;
+    const rows = diff.rows.map(r=>{
+      const g = LOCSYNC_GROUPS.find(x=>x.id === r.group);
+      const ov = locSyncState.overrides.get(r.id) || {};
+      const newLabel = (r.code != null) ? locLabel({ code: ov.code != null ? ov.code : r.code, name: ov.name != null ? ov.name : r.name }) : (r.mainLabel || '');
+      return [t('locsync_grp_' + r.group), g.info ? '' : (selected.has(r.id) ? t('scmdb_ja') : t('scmdb_nein')), ov.system != null ? ov.system : (r.system || ''), r.label || '', newLabel, r.uexName || ''];
+    });
+    downloadCSV(`lagerort-abgleich-bericht_${new Date().toISOString().slice(0,10)}.csv`,
+      [t('scmdb_col_gruppe'), t('scmdb_col_uebernehmen'), t('label_system'), t('scmdb_col_bisher'), t('scmdb_col_neu'), t('locsync_col_uex_name')], rows);
+  } else if(btn.id === 'btnLocSyncApply'){
+    const n = locSyncState.diff.rows.filter(r=>locSyncState.selected.has(r.id)).length;
+    armConfirm(btn, ()=>{ applyLocSyncPreview(); }, t('scmdb_tooltip_uebernehmen').replace('{n}', n));
+  }
+});
+
+async function applyLocSyncPreview(){
+  const statusEl = document.getElementById('locSyncApplyStatus');
+  if(!currentUser || currentUser.role !== 'owner'){ setStatusMsg(statusEl, t('val_nur_owner'), true); return; }
+  const state = locSyncState;
+  setStatusMsg(statusEl, t('msg_saving'), false);
+  await reloadLocationsFresh();
+  if(JSON.stringify(LOCATIONS) !== state.fingerprint){
+    locSyncStartPreview(state.uex);
+    setStatusMsg(document.getElementById('locSyncStatus'), t('locsync_msg_zwischenzeitlich_geaendert'), true);
+    return;
+  }
+  const before = JSON.parse(JSON.stringify(LOCATIONS));
+  const { locations, stats, conflicts } = applyLocSyncDiff(before, state.diff, state.selected, state.overrides);
+  if(conflicts.length){
+    setStatusMsg(statusEl, t('locsync_err_konflikt').replace('{names}', conflicts.join(', ')), true);
+    return;
+  }
+  const stamp = new Date().toISOString().slice(0,10);
+  // Sicherung: lokale Datei + Datenbank (fuer "Vorherige Lagerort-Liste wiederherstellen")
+  downloadTextFile(JSON.stringify({ savedAt: new Date().toISOString(), locations: before }, null, 1), `lagerorte-sicherung-vor-abgleich_${stamp}.json`, 'application/json');
+  try{
+    await window.storage.setOrThrow(LOCATIONS_BACKUP_KEY, JSON.stringify({ savedAt: new Date().toISOString(), locations: before }), true);
+  }catch(e){
+    setStatusMsg(statusEl, t('locsync_err_sicherung'), true);
+    return;
+  }
+  LOCATIONS = locations;
+  invalidateLocAliases();
+  const ok = await saveLocations();
+  if(!ok){
+    LOCATIONS = before; invalidateLocAliases();
+    setStatusMsg(statusEl, t('scmdb_msg_speichern_fehlgeschlagen'), true);
+    return;
+  }
+  await logAction('Lagerorte mit UEX abgeglichen',
+    `${stats.new_loc} neue Lagerorte, ${stats.rename} umbenannt, ${stats.align} angeglichen, ${stats.duplicate} Duplikate zusammengeführt, ${stats.link} verknüpft (alte Bezeichnungen bleiben als Alias gültig, Datensätze unverändert; vorherige Liste gesichert)`);
+  locSyncState = null;
+  renderLocSyncPreview();
+  await refreshAfterLocationChange();
+  updateLocBackupButton();
+  setStatusMsg(document.getElementById('locSyncStatus'), t('locsync_msg_uebernommen')
+    .replace('{neu}', stats.new_loc).replace('{ren}', stats.rename + stats.align).replace('{dup}', stats.duplicate).replace('{link}', stats.link), false);
+}
+
+async function refreshAfterLocationChange(){
+  renderCatalogLists();
+  try{ await refreshCatalogDropdowns(); }catch(e){}
+  try{ render(); }catch(e){}
+  try{ renderPrivate(); }catch(e){}
+  try{ renderCollectibles(); }catch(e){}
+  try{ renderPrivateCollectibles(); }catch(e){}
+  try{ updateProjectAvailability(); renderProjects(); updatePrivateProjectAvailability(); }catch(e){}
+}
+
+async function restoreLocationsBackup(){
+  const statusEl = document.getElementById('locSyncStatus');
+  if(!currentUser || currentUser.role !== 'owner'){ setStatusMsg(statusEl, t('val_nur_owner'), true); return; }
+  let backup = null;
+  try{
+    const res = await window.storage.get(LOCATIONS_BACKUP_KEY, true);
+    backup = res && res.value ? JSON.parse(res.value) : null;
+  }catch(e){ backup = null; }
+  if(!backup || !Array.isArray(backup.locations) || !backup.locations.length){ setStatusMsg(statusEl, t('locsync_err_keine_sicherung'), true); return; }
+  const prev = LOCATIONS;
+  LOCATIONS = backup.locations;
+  invalidateLocAliases();
+  const ok = await saveLocations();
+  if(!ok){ LOCATIONS = prev; invalidateLocAliases(); setStatusMsg(statusEl, t('scmdb_msg_speichern_fehlgeschlagen'), true); return; }
+  await logAction('Lagerort-Liste wiederhergestellt', `${LOCATIONS.length} Lagerorte (Stand ${backup.savedAt || '–'})`);
+  locSyncState = null; renderLocSyncPreview();
+  await refreshAfterLocationChange();
+  setStatusMsg(statusEl, t('locsync_msg_wiederhergestellt').replace('{n}', LOCATIONS.length), false);
+}
+
 function downloadCSV(filename, headers, rows){
   const esc = v=>{
     const s = String(v==null ? '' : v);
@@ -24656,13 +25409,13 @@ function downloadCSV(filename, headers, rows){
 function exportBestandCSV(){
   downloadCSV('bestand.csv',
     [t('col_material'), t('col_qualitaet'), t('col_menge'), t('col_einheit'), t('col_lagerort'), t('col_verantwortlicher'), t('col_projekt'), t('label_pruefen_vor_zuweisung')],
-    entries.map(e=>[e.material, e.qualitaet, e.menge, einheitLabel(e.einheit), e.lagerort, e.person, e.projekt||'', e.flaggedForReview ? t('label_pruefen_vor_zuweisung') : ''])
+    entries.map(e=>[e.material, e.qualitaet, e.menge, einheitLabel(e.einheit), canonLoc(e.lagerort), e.person, e.projekt||'', e.flaggedForReview ? t('label_pruefen_vor_zuweisung') : ''])
   );
 }
 function exportCollectiblesCSV(){
   downloadCSV('sammelobjekte.csv',
     [t('col_kategorie'), t('col_objekt'), t('col_qualitaet_stufe2'), t('col_lagerort'), t('col_anzahl'), t('col_besitzer2'), t('label_pruefen_vor_zuweisung')],
-    collectibles.map(c=>[c.kategorie, c.objekt, c.tier||'', c.standort||'', c.anzahl, c.besitzer||'', c.flaggedForReview ? t('label_pruefen_vor_zuweisung') : ''])
+    collectibles.map(c=>[c.kategorie, c.objekt, c.tier||'', canonLoc(c.standort)||'', c.anzahl, c.besitzer||'', c.flaggedForReview ? t('label_pruefen_vor_zuweisung') : ''])
   );
 }
 function exportProjectsCSV(){
@@ -24744,7 +25497,8 @@ function systemColor(system){
   return userColor(system);
 }
 function findLocationSystem(label){
-  const loc = LOCATIONS.find(l=> locLabel(l)===label);
+  const cl = canonLoc(label);
+  const loc = LOCATIONS.find(l=> locLabel(l)===cl);
   return loc ? loc.system : null;
 }
 function locationDot(label){
@@ -24940,10 +25694,10 @@ async function restoreFromTrash(id){
       if(!exists){ restored.sourceProjekt = null; restored.sourceProjektTyp = null; }
     }
   } else if(effectiveKind === 'collectible'){
-    if(!isKnownCollectible(restored.objekt) || (restored.standort && restored.standort!=='–' && !locLabels.has(restored.standort))){ setStatus(t('msg_trash_restore_catalog_missing'), true); return false; }
+    if(!isKnownCollectible(restored.objekt) || (restored.standort && restored.standort!=='–' && !locLabels.has(canonLoc(restored.standort)))){ setStatus(t('msg_trash_restore_catalog_missing'), true); return false; }
     if(restored.projekt && !sharedZiele.has(restored.projekt)){ restored.projekt = ''; if('projektTyp' in restored) restored.projektTyp = null; }
   } else {
-    if(!isKnownMaterial(restored.material) || !locLabels.has(restored.lagerort)){ setStatus(t('msg_trash_restore_catalog_missing'), true); return false; }
+    if(!isKnownMaterial(restored.material) || !locLabels.has(canonLoc(restored.lagerort))){ setStatus(t('msg_trash_restore_catalog_missing'), true); return false; }
     if(restored.projekt && !sharedZiele.has(restored.projekt)) restored.projekt = '';
   }
 
@@ -25099,13 +25853,13 @@ async function restoreFromPrivTrash(id){
     const reassigned = await reapplyReleasedRefs(releasedRefs);
     await logAction('Privates Projekt aus Papierkorb wiederhergestellt', `${restored.ziel}${reassigned ? ` (${reassigned} Zuordnung(en) wiederhergestellt)` : ''}`);
   } else if(kind === 'privCollectible'){
-    if(!COLLECTIBLES.some(c=>c.name===restored.objekt) || (restored.standort && restored.standort!=='–' && !locLabels.has(restored.standort))){ setPrivateStatus(t('msg_trash_restore_catalog_missing'), true); return false; }
+    if(!COLLECTIBLES.some(c=>c.name===restored.objekt) || (restored.standort && restored.standort!=='–' && !locLabels.has(canonLoc(restored.standort)))){ setPrivateStatus(t('msg_trash_restore_catalog_missing'), true); return false; }
     if(restored.projekt && !projectStillExists(restored.projekt, restored.projektTyp)){ restored.projekt = ''; restored.projektTyp = null; }
     privateCollectibles.push(restored);
     await savePrivateCollectibles();
     await logAction('Privates Sammelobjekt aus Papierkorb wiederhergestellt', `${restored.objekt}${restored.tier ? ' ('+restored.tier+')' : ''} — ${restored.anzahl}x`);
   } else {
-    if(!MATERIALS.some(m=>m.name===restored.material) || !locLabels.has(restored.lagerort)){ setPrivateStatus(t('msg_trash_restore_catalog_missing'), true); return false; }
+    if(!MATERIALS.some(m=>m.name===restored.material) || !locLabels.has(canonLoc(restored.lagerort))){ setPrivateStatus(t('msg_trash_restore_catalog_missing'), true); return false; }
     if(restored.projekt && !projectStillExists(restored.projekt, restored.projektTyp)){ restored.projekt = ''; restored.projektTyp = null; }
     privateEntries.push(restored);
     await savePrivateEntries();
@@ -25406,11 +26160,11 @@ function render(){
   renderSummary();
   updateTabBadges();
   renderRecentChips('f-material-recent-chips', 'f-material', getRecentDistinctValues(entries, 'material', 1));
-  renderRecentChips('f-lagerort-recent-chips', 'f-lagerort', getRecentDistinctValues(entries, 'lagerort', 1));
+  renderRecentChips('f-lagerort-recent-chips', 'f-lagerort', getRecentDistinctValues(entries, 'lagerort', 1).map(canonLoc));
   const list = getFiltered();
   updateFilterHint('bestand', list.length, entries.length);
   document.getElementById('statCount').textContent = entries.length;
-  document.getElementById('statLocations').textContent = new Set(entries.map(e=>e.lagerort)).size;
+  document.getElementById('statLocations').textContent = new Set(entries.map(e=>canonLoc(e.lagerort))).size;
 
   const container = document.getElementById('tableContainer');
 
@@ -25439,8 +26193,9 @@ function render(){
     const groups = {};
     const order = [];
     list.forEach(e=>{
-      if(!groups[e.lagerort]){ groups[e.lagerort] = []; order.push(e.lagerort); }
-      groups[e.lagerort].push(e);
+      const gk = canonLoc(e.lagerort);
+      if(!groups[gk]){ groups[gk] = []; order.push(gk); }
+      groups[gk].push(e);
     });
     displayList = [];
     order.forEach(loc=>{
@@ -25463,7 +26218,7 @@ function render(){
   displayList.forEach(e=>{
     if(groupByLocation && groupHeaderIds.has(e.id)){
       html += `<tr><td colspan="${currentUser.role!=='viewer'?8:7}" style="background:rgba(0,216,255,0.06);padding:8px 10px;">
-        <div style="display:flex;align-items:center;">${locationDot(e.lagerort)}<span class="th" style="font-family:'Orbitron', sans-serif;font-size:11.5px;text-transform:uppercase;letter-spacing:0.5px;">${escapeHtml(e.lagerort)}</span>
+        <div style="display:flex;align-items:center;">${locationDot(e.lagerort)}<span class="th" style="font-family:'Orbitron', sans-serif;font-size:11.5px;text-transform:uppercase;letter-spacing:0.5px;">${locDisplayHtml(e.lagerort)}</span>
         <span style="margin-left:auto;color:var(--ink-soft);font-size:11px;" class="qty-cell">${t('label_zwischensumme')}: ${Math.round(groupSubtotals[e.id]*100)/100}</span></div>
       </td></tr>`;
     }
@@ -25502,7 +26257,7 @@ function render(){
           <div class="qty-cell">${e.menge} ${escapeHtml(einheitLabel(e.einheit))}</div>
           <div class="gauge"><div class="gauge-fill" style="width:${pct}%;background:${gaugeColor(e.qualitaet)}"></div></div>
         </td>
-        <td data-label="${t('col_lagerort')}"><span style="display:inline-flex;align-items:center;">${locationDot(e.lagerort)}${escapeHtml(e.lagerort)}</span></td>
+        <td data-label="${t('col_lagerort')}"><span style="display:inline-flex;align-items:center;">${locationDot(e.lagerort)}${locDisplayHtml(e.lagerort)}</span></td>
         <td data-label="${t('col_verantwortlicher')}"><span style="display:inline-flex;align-items:center;">${userDot(e.person)}${escapeHtml(e.person)}</span></td>
         <td data-label="${t('col_projekt')}">${e.projekt ? `<span class="badge project-reserved" title="${escapeHtml(t('tooltip_reserved_for'))} ${escapeHtml(e.projekt)}">📌 ${escapeHtml(e.projekt)}</span>` : '<span style="color:var(--ink-soft);">—</span>'}</td>
         <td class="actions-cell">
@@ -25645,7 +26400,7 @@ function render(){
         }
       }
       const newEinheit = document.getElementById('edit-einheit').value;
-      const newLagerort = document.getElementById('edit-lagerort').value.trim();
+      const newLagerort = keepRawLoc(entries[idx].lagerort, document.getElementById('edit-lagerort').value.trim());
       const newProjekt = document.getElementById('edit-projekt').value;
       const oldProjekt = entries[idx].projekt || '';
       const oldPerson = entries[idx].person;
@@ -25939,8 +26694,8 @@ function getFilteredPrivate(){
   const loc = document.getElementById('priv-filterLagerort').value;
   const qual = document.getElementById('priv-filterQualitaet').value;
   let list = myPrivateEntries().filter(e=>{
-    const matchesSearch = !q || [e.material, e.lagerort, e.person].join(' ').toLowerCase().includes(q);
-    const matchesLoc = !loc || e.lagerort === loc;
+    const matchesSearch = !q || [e.material, e.lagerort, canonLoc(e.lagerort), e.person].join(' ').toLowerCase().includes(q);
+    const matchesLoc = !loc || canonLoc(e.lagerort) === loc;
     const matchesQual = qual === '' || e.qualitaet >= parseFloat(qual);
     // Ab v0.144: wie im geteilten Bestand nach frei/reserviert filterbar
     const resv = (document.getElementById('priv-filterReservierung') || {}).value || '';
@@ -25952,7 +26707,7 @@ function getFilteredPrivate(){
   });
   if(privateSortKey){
     list.sort((a,b)=>{
-      let va = a[privateSortKey], vb = b[privateSortKey];
+      let va = privateSortKey==='lagerort' ? canonLoc(a.lagerort) : a[privateSortKey], vb = privateSortKey==='lagerort' ? canonLoc(b.lagerort) : b[privateSortKey];
       if(typeof va === 'string'){ va = va.toLowerCase(); vb = vb.toLowerCase(); }
       if(va < vb) return -1*privateSortDir;
       if(va > vb) return 1*privateSortDir;
@@ -25965,7 +26720,7 @@ function getFilteredPrivate(){
 function updatePrivateFilterOptions(){
   const locSel = document.getElementById('priv-filterLagerort');
   const current = locSel.value;
-  const locs = [...new Set(myPrivateEntries().map(e=>e.lagerort))].sort();
+  const locs = [...new Set(myPrivateEntries().map(e=>canonLoc(e.lagerort)))].sort();
   locSel.innerHTML = `<option value="">${t('filter_alle_lagerorte')}</option>` + locs.map(l=>`<option value="${escapeHtml(l)}">${escapeHtml(l)}</option>`).join('');
   locSel.value = locs.includes(current) ? current : '';
 }
@@ -25988,11 +26743,11 @@ function buildPrivateTotalStockBreakdownHTML(material){
   if(matching.length === 0){
     body = `<div class="stock-hover-empty">${t('empty_no_contributions')}</div>`;
   } else {
-    const sorted = [...matching].sort((a,b)=> b.qualitaet - a.qualitaet || a.lagerort.localeCompare(b.lagerort));
+    const sorted = [...matching].sort((a,b)=> b.qualitaet - a.qualitaet || canonLoc(a.lagerort).localeCompare(canonLoc(b.lagerort)));
     body = `<table class="keep-table"><thead><tr><th style="width:32%;">${t('col_lagerort')}</th><th style="width:24%;">${t('label_qualitaet')}</th><th style="width:24%;">${t('col_projekt')}</th><th style="width:20%;">${t('label_menge')}</th></tr></thead><tbody>`;
     sorted.forEach(e=>{
       body += `<tr>
-        <td><span style="display:inline-flex;align-items:center;">${locationDot(e.lagerort)}${escapeHtml(shortLocLabel(e.lagerort))}</span></td>
+        <td><span style="display:inline-flex;align-items:center;">${locationDot(e.lagerort)}${locDisplayHtml(e.lagerort, true)}</span></td>
         <td><span class="badge ${badgeClass(e.qualitaet)}">${e.qualitaet}</span></td>
         <td>${e.projekt ? escapeHtml(e.projekt) : '<span style="color:var(--ink-soft);">—</span>'}</td>
         <td class="qty-cell">${Math.round(e.menge*100)/100} ${e.einheit}</td>
@@ -26146,7 +26901,7 @@ async function transferPrivateEntry(id, amount){
   const match = entries.find(pub =>
     pub.material === e.material &&
     pub.qualitaet === e.qualitaet &&
-    pub.lagerort === e.lagerort &&
+    canonLoc(pub.lagerort) === canonLoc(e.lagerort) &&
     pub.einheit === e.einheit &&
     pub.person === e.person &&
     (pub.projekt||'') === effektivesProjekt
@@ -26231,7 +26986,7 @@ async function transferEntryToPrivate(id, amount){
     priv.owner === e.person &&
     priv.material === e.material &&
     priv.qualitaet === e.qualitaet &&
-    priv.lagerort === e.lagerort &&
+    canonLoc(priv.lagerort) === canonLoc(e.lagerort) &&
     priv.einheit === e.einheit &&
     (priv.projekt||'') === (e.projekt||'') &&
     (!e.projekt || (priv.projektTyp||'shared') === 'shared')
@@ -26901,8 +27656,8 @@ function analyzeConsistency(d){
   const locLabels = new Set(LOCATIONS.map(l=>locLabel(l)));
   const matOk = n=> MATERIALS.some(m=>m.name===n);
   const collOk = n=> COLLECTIBLES.some(c=>c.name===n);
-  const entryBad = e=> !matOk(e.material) || (e.lagerort && !locLabels.has(e.lagerort));
-  const collBad = c=> !collOk(c.objekt) || (c.standort && c.standort!=='–' && !locLabels.has(c.standort));
+  const entryBad = e=> !matOk(e.material) || (e.lagerort && !locLabels.has(canonLoc(e.lagerort)));
+  const collBad = c=> !collOk(c.objekt) || (c.standort && c.standort!=='–' && !locLabels.has(canonLoc(c.standort)));
   const needBad = n=> !matOk(n.material) && !collOk(n.material);
   const catalog = {
     entries: d.entries.filter(entryBad).length,
@@ -27022,7 +27777,7 @@ function renderPrivate(){
   renderPrivResetSection();
   const mine = myPrivateEntries();
   renderRecentChips('priv-material-recent-chips', 'priv-material', getRecentDistinctValues(mine, 'material', 1));
-  renderRecentChips('priv-lagerort-recent-chips', 'priv-lagerort', getRecentDistinctValues(mine, 'lagerort', 1));
+  renderRecentChips('priv-lagerort-recent-chips', 'priv-lagerort', getRecentDistinctValues(mine, 'lagerort', 1).map(canonLoc));
   const list = getFilteredPrivate();
   updateFilterHint('privBestand', list.length, myPrivateEntries().length);
   updatePrivFlaggedHint();
@@ -27088,7 +27843,7 @@ function renderPrivate(){
           <div class="qty-cell">${e.menge} ${escapeHtml(einheitLabel(e.einheit))}</div>
           <div class="gauge"><div class="gauge-fill" style="width:${pct}%;background:${gaugeColor(e.qualitaet)}"></div></div>
         </td>
-        <td data-label="${t('col_lagerort')}"><span style="display:inline-flex;align-items:center;">${locationDot(e.lagerort)}${escapeHtml(e.lagerort)}</span></td>
+        <td data-label="${t('col_lagerort')}"><span style="display:inline-flex;align-items:center;">${locationDot(e.lagerort)}${locDisplayHtml(e.lagerort)}</span></td>
         <td data-label="${t('col_verantwortlicher')}"><span style="display:inline-flex;align-items:center;">${userDot(e.person)}${escapeHtml(e.person)}</span></td>
         <td data-label="${t('col_projekt')}">${e.projekt ? `<span class="badge project-reserved">📌 ${escapeHtml(e.projekt)}${e.projektTyp==='private' ? ' ('+t('label_privat')+')' : ''}</span>` : '<span style="color:var(--ink-soft);">—</span>'}</td>
         <td class="actions-cell">
@@ -27180,7 +27935,7 @@ function renderPrivate(){
       }
       const newPrivMaterial = document.getElementById('edit-priv-material').value.trim();
       const newPrivEinheit = document.getElementById('edit-priv-einheit').value;
-      const newPrivLagerort = document.getElementById('edit-priv-lagerort').value.trim();
+      const newPrivLagerort = keepRawLoc(privateEntries[idx].lagerort, document.getElementById('edit-priv-lagerort').value.trim());
       const editProjektAssign = parseProjectAssignmentValue(document.getElementById('edit-priv-projekt').value);
       const newProjekt = editProjektAssign.ziel;
       const newProjektTyp = editProjektAssign.typ;
