@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Version: 0.152 -->
+<!-- Version: 0.153 -->
 <!--
   Ursprung/Herkunftsnachweis: Neorob1976 · 69126
   Diese Anwendung wurde für eine bestimmte Organisation entwickelt.
@@ -3045,6 +3045,19 @@ if __name__ == "__main__":
       <label for="newOrgWebhook" data-i18n="label_discord_webhook_optional">Discord-Webhook-URL (optional, lässt sich auch später ergänzen)</label>
       <input type="password" id="newOrgWebhook" placeholder="https://discord.com/api/webhooks/…" autocomplete="off">
     </div>
+    <!-- Ab v0.153: Standard-Passwort direkt bei der Anlage (Pflichtfeld) -->
+    <div class="field" style="margin-top:10px;">
+      <label for="newOrgDefaultPassword" data-i18n="label_new_org_default_password">Standard-Passwort für Erst-Login (Pflichtfeld, mindestens 6 Zeichen)</label>
+      <input type="text" id="newOrgDefaultPassword" maxlength="60" autocomplete="off">
+      <div class="user-note" style="margin-top:4px;" data-i18n="hint_new_org_default_password">Alle Benutzer, die in dieser Organisation angelegt werden, erhalten dieses Passwort für den ersten Login und müssen es dabei ändern. Später änderbar unter „Standard-Passwort für Erst-Login“ oder beim Bearbeiten der Organisation.</div>
+    </div>
+    <div id="newOrgDefaultPwConfirm" class="user-note" style="display:none;margin-top:10px;padding:10px 12px;border:1px solid var(--warn, #FFB020);border-radius:6px;">
+      <div id="newOrgDefaultPwConfirmText" style="margin-bottom:8px;"></div>
+      <div style="display:flex;flex-wrap:wrap;gap:10px;">
+        <button type="button" class="btn-primary" id="btnNewOrgOwnPw" data-i18n="btn_new_org_own_pw">Eigenes Passwort festlegen</button>
+        <button type="button" class="btn-ghost" id="btnNewOrgUseDefault" data-i18n="btn_new_org_use_default">Trotzdem mit Standard anlegen</button>
+      </div>
+    </div>
     <div class="status-msg" id="orgFormStatus"></div>
     <div class="user-list" id="orgListContainer" style="margin-top:12px;"></div>
     <div class="user-note" data-i18n="hint_org_no_delete">Organisationen können umbenannt, aber aus Sicherheitsgründen nicht gelöscht werden.</div>
@@ -4691,6 +4704,14 @@ const I18N = {
   "panel_discord": "Discord-Benachrichtigungen",
   "hint_discord": "Sendet bei ausgewählten Ereignissen eine kurze Nachricht in einen Discord-Kanal. Die Webhook-URL wie ein Passwort behandeln: Wer sie kennt, kann in den Kanal posten.",
   "label_discord_webhook_optional": "Discord-Webhook-URL (optional, lässt sich auch später ergänzen)",
+  "label_new_org_default_password": "Standard-Passwort für Erst-Login (Pflichtfeld, mindestens 6 Zeichen)",
+  "hint_new_org_default_password": "Alle Benutzer, die in dieser Organisation angelegt werden, erhalten dieses Passwort für den ersten Login und müssen es dabei ändern. Später änderbar unter „Standard-Passwort für Erst-Login“ oder beim Bearbeiten der Organisation.",
+  "val_new_org_pw_required": "Bitte ein Standard-Passwort für die neue Organisation angeben.",
+  "val_new_org_pw_min": "Das Standard-Passwort muss mindestens 6 Zeichen lang sein.",
+  "msg_new_org_default_pw_confirm": "Für diese Organisation würde das allgemeine Standard-Passwort „{pw}“ verwendet, das auch in anderen Organisationen gilt. Neue Benutzer erhalten es für den ersten Login. Möchtest du ein eigenes Passwort festlegen?",
+  "btn_new_org_own_pw": "Eigenes Passwort festlegen",
+  "btn_new_org_use_default": "Trotzdem mit Standard anlegen",
+  "msg_new_org_pw_save_failed": "Die Organisation wurde angelegt, das Standard-Passwort konnte aber nicht gespeichert werden. Bitte unter „Standard-Passwort für Erst-Login“ bzw. beim Bearbeiten der Organisation erneut setzen.",
   "label_discord_webhook": "Discord-Webhook-URL",
   "label_discord_events": "Benachrichtigen bei",
   "label_discord_event_kritisch": "⚠ Kritischer Bedarf gemeldet",
@@ -5925,6 +5946,14 @@ const I18N = {
   "panel_discord": "Discord notifications",
   "hint_discord": "Sends a short message to a Discord channel for selected events. Treat the webhook URL like a password: anyone who knows it can post to the channel.",
   "label_discord_webhook_optional": "Discord webhook URL (optional, can also be added later)",
+  "label_new_org_default_password": "Default password for first login (required, at least 6 characters)",
+  "hint_new_org_default_password": "All users created in this organization receive this password for their first login and must change it then. Can be changed later under “Default password for first login” or when editing the organization.",
+  "val_new_org_pw_required": "Please enter a default password for the new organization.",
+  "val_new_org_pw_min": "The default password must be at least 6 characters long.",
+  "msg_new_org_default_pw_confirm": "This organization would use the general default password “{pw}”, which also applies in other organizations. New users receive it for their first login. Would you like to set your own password?",
+  "btn_new_org_own_pw": "Set own password",
+  "btn_new_org_use_default": "Create with default anyway",
+  "msg_new_org_pw_save_failed": "The organization was created, but the default password could not be saved. Please set it again under “Default password for first login” or when editing the organization.",
   "label_discord_webhook": "Discord webhook URL",
   "label_discord_events": "Notify on",
   "label_discord_event_kritisch": "⚠ Critical need reported",
@@ -7159,6 +7188,14 @@ const I18N = {
   "panel_discord": "Notifications Discord",
   "hint_discord": "Envoie un court message dans un canal Discord lors d'événements choisis. Traiter l'URL du webhook comme un mot de passe : quiconque la connaît peut publier dans le canal.",
   "label_discord_webhook_optional": "URL du webhook Discord (facultatif, peut aussi être ajoutée plus tard)",
+  "label_new_org_default_password": "Mot de passe par défaut pour la première connexion (obligatoire, au moins 6 caractères)",
+  "hint_new_org_default_password": "Tous les utilisateurs créés dans cette organisation reçoivent ce mot de passe pour leur première connexion et doivent le changer à ce moment-là. Modifiable plus tard sous « Mot de passe par défaut » ou en modifiant l’organisation.",
+  "val_new_org_pw_required": "Veuillez indiquer un mot de passe par défaut pour la nouvelle organisation.",
+  "val_new_org_pw_min": "Le mot de passe par défaut doit comporter au moins 6 caractères.",
+  "msg_new_org_default_pw_confirm": "Cette organisation utiliserait le mot de passe par défaut général « {pw} », valable aussi dans d’autres organisations. Les nouveaux utilisateurs le reçoivent pour leur première connexion. Voulez-vous définir votre propre mot de passe ?",
+  "btn_new_org_own_pw": "Définir mon propre mot de passe",
+  "btn_new_org_use_default": "Créer quand même avec le mot de passe par défaut",
+  "msg_new_org_pw_save_failed": "L’organisation a été créée, mais le mot de passe par défaut n’a pas pu être enregistré. Veuillez le définir à nouveau sous « Mot de passe par défaut » ou en modifiant l’organisation.",
   "label_discord_webhook": "URL du webhook Discord",
   "label_discord_events": "Notifier lors de",
   "label_discord_event_kritisch": "⚠ Besoin critique signalé",
@@ -8919,7 +8956,18 @@ async function deleteUser(idx){
 // ============================================================
 let editingOrgIndex = null;
 
-async function addOrganization(){
+async function addOrganization(opts){
+  // Ab v0.153 (Nutzerwunsch 12. Dezember 2026): Standard-Passwort fuer
+  // den Erst-Login ist Pflicht und wird direkt bei der Anlage fuer die
+  // neue Organisation gespeichert. Das Feld ist mit dem allgemeinen
+  // Standard-Passwort (DEFAULT_PASSWORD) vorbelegt; wird es unveraendert
+  // uebernommen, fragt die Anwendung einmal nach (eigenes Passwort
+  // festlegen oder trotzdem mit Standard anlegen). Mindestlaenge 6 Zeichen
+  // -- das allgemeine Standard-Passwort selbst ist bewusst davon
+  // ausgenommen (Variante a, mit dem Nutzer abgestimmt).
+  const confirmedDefault = !!(opts && opts.confirmedDefault === true);
+  const pwInput = document.getElementById('newOrgDefaultPassword');
+  const confirmBox = document.getElementById('newOrgDefaultPwConfirm');
   const nameInput = document.getElementById('newOrgName');
   const webhookInput = document.getElementById('newOrgWebhook');
   const statusEl = document.getElementById('orgFormStatus');
@@ -8938,12 +8986,35 @@ async function addOrganization(){
     setStatusMsg(statusEl, t('val_discord_webhook_invalid'), true);
     return;
   }
+  const defaultPw = pwInput.value.trim();
+  if(!defaultPw){
+    setStatusMsg(statusEl, t('val_new_org_pw_required'), true);
+    pwInput.focus();
+    return;
+  }
+  if(defaultPw !== DEFAULT_PASSWORD && defaultPw.length < 6){
+    setStatusMsg(statusEl, t('val_new_org_pw_min'), true);
+    pwInput.focus();
+    return;
+  }
+  if(defaultPw === DEFAULT_PASSWORD && !confirmedDefault){
+    document.getElementById('newOrgDefaultPwConfirmText').textContent = t('msg_new_org_default_pw_confirm').replace('{pw}', DEFAULT_PASSWORD);
+    confirmBox.style.display = '';
+    statusEl.textContent = '';
+    return;
+  }
+  confirmBox.style.display = 'none';
 
   const id = 'org_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2,7);
   ORGANIZATIONS.push({ id, name, createdAt: new Date().toISOString() });
   setStatusMsg(statusEl, t('msg_saving'), false);
   const ok = await saveOrganizations();
-  if(ok) await logAction('Organisation angelegt', name);
+  let pwSaved = true;
+  if(ok){
+    pwSaved = await saveSpecificOrgDefaultPassword(id, defaultPw);
+    // Passwort selbst wird nie protokolliert, nur ob eigenes oder allgemeines
+    await logAction('Organisation angelegt', name + (defaultPw === DEFAULT_PASSWORD ? ' (allgemeines Standard-Passwort)' : ' (eigenes Standard-Passwort)'));
+  }
   // Webhook-URL optional gleich bei der Neuanlage mitgeben -- nutzt
   // denselben Mechanismus wie das nachtraegliche Bearbeiten (explizite
   // Organisations-ID, siehe saveSpecificOrgDiscordSettings), damit keine
@@ -8955,11 +9026,12 @@ async function addOrganization(){
   }
   nameInput.value = '';
   webhookInput.value = '';
-  setStatusMsg(statusEl, ok ? t('msg_org_added').replace('{name}', name) : t('msg_save_failed'), !(ok));
+  pwInput.value = DEFAULT_PASSWORD;
+  setStatusMsg(statusEl, ok ? (pwSaved ? t('msg_org_added').replace('{name}', name) : t('msg_new_org_pw_save_failed')) : t('msg_save_failed'), !(ok && pwSaved));
   renderOrgManagementList();
   renderOrgSwitcher();
   buildNewUserRoleOptions(); // Organisationsauswahl im "Benutzer anlegen"-Formular aktualisieren
-  setTimeout(()=>{ statusEl.textContent=''; }, 4000);
+  if(ok && pwSaved) setTimeout(()=>{ statusEl.textContent=''; }, 4000);
 }
 
 function renderOrgManagementList(){
@@ -9072,7 +9144,21 @@ async function saveOrgEdit(idx){
   renderOrgSwitcher();
   setTimeout(()=>{ statusEl.textContent=''; }, 3000);
 }
-document.getElementById('btnAddOrg').addEventListener('click', addOrganization);
+document.getElementById('btnAddOrg').addEventListener('click', ()=> addOrganization());
+// Ab v0.153: Standard-Passwort-Feld vorbelegen und Rueckfrage-Box
+document.getElementById('newOrgDefaultPassword').value = DEFAULT_PASSWORD;
+document.getElementById('btnNewOrgOwnPw').addEventListener('click', ()=>{
+  document.getElementById('newOrgDefaultPwConfirm').style.display = 'none';
+  const inp = document.getElementById('newOrgDefaultPassword');
+  inp.focus(); inp.select();
+});
+document.getElementById('btnNewOrgUseDefault').addEventListener('click', ()=>{
+  document.getElementById('newOrgDefaultPwConfirm').style.display = 'none';
+  addOrganization({ confirmedDefault: true });
+});
+document.getElementById('newOrgDefaultPassword').addEventListener('input', ()=>{
+  document.getElementById('newOrgDefaultPwConfirm').style.display = 'none';
+});
 
 // ============================================================
 // Hilfe & Handbuch — fasst Rollen, Reiter, Verwaltungsbereiche und ein
