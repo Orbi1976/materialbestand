@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Version: 0.153 -->
+<!-- Version: 0.154 -->
 <!--
   Ursprung/Herkunftsnachweis: Neorob1976 · 69126
   Diese Anwendung wurde für eine bestimmte Organisation entwickelt.
@@ -577,7 +577,22 @@ label.capture-assign-toggle-label span{flex:1 1 auto;min-width:0;}
 .fb-sum-row span{color:var(--ink-soft);}
 
 /* Ab 1. November 2026 (v0.141): Unternavigation der Verwaltung */
-.admin-subnav-wrap{margin:0 0 16px;}
+.admin-subnav-wrap{margin:0 0 16px;position:sticky;top:0;z-index:20;background:rgba(5,8,12,0.96);padding:6px 0;}
+/* Ab v0.154: Kontextleiste "Du bearbeitest" und deutlichere Bereichs-Schilder */
+.admin-context-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 8px;padding:8px 12px;border:1px solid var(--cyan);border-left-width:5px;border-radius:var(--radius);background:rgba(0,20,30,0.75);font-family:'Share Tech Mono', monospace;font-size:13px;}
+.admin-context-bar.acb-foreign{border-color:#FFB020;background:rgba(40,28,0,0.6);}
+.admin-context-bar .acb-label{color:var(--ink-soft);}
+.admin-context-bar .acb-name{font-family:'Orbitron', sans-serif;font-size:14px;letter-spacing:0.5px;color:var(--cyan);}
+.admin-context-bar.acb-foreign .acb-name{color:#FFB020;}
+.admin-context-bar .acb-emblem img{width:26px;height:26px;object-fit:contain;vertical-align:middle;}
+.admin-context-bar .acb-emblem .acb-dot{display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--cyan);vertical-align:middle;}
+.admin-context-bar .acb-mark{font-size:11.5px;color:var(--ink-soft);}
+.admin-context-bar.acb-foreign .acb-mark{color:#FFB020;font-weight:700;}
+.admin-context-bar .acb-switch{margin-left:auto;display:inline-flex;align-items:center;gap:6px;}
+.admin-context-bar .acb-switch label{font-size:11.5px;color:var(--ink-soft);margin:0;}
+.admin-context-bar .acb-switch select{max-width:220px;}
+.scope-badge.scope-badge--org{border-color:var(--cyan);color:var(--cyan);font-weight:700;}
+.scope-badge.scope-badge--all{border-color:#B48CFF;color:#B48CFF;}
 .admin-subnav{display:flex;flex-wrap:wrap;gap:6px;padding:6px;border:1px solid var(--panel-border);border-radius:var(--radius);background:rgba(0,10,16,0.45);}
 .admin-subnav-btn{font-family:'Rajdhani', sans-serif;font-weight:600;font-size:14px;letter-spacing:0.3px;padding:7px 14px;border:1px solid transparent;border-radius:var(--radius);background:transparent;color:var(--ink-soft);cursor:pointer;white-space:nowrap;}
 .admin-subnav-btn:hover{color:var(--ink);border-color:var(--panel-border);}
@@ -2056,6 +2071,17 @@ body.device-mobile .ocr-desktop-path-hint{display:none;}
   <div class="legend-bar"><button type="button" class="btn-ghost btn-compact legend-open" data-legend-tab="verwaltung" data-i18n="lg_btn">ⓘ Symbole</button></div>
   <!-- Ab v0.141: Unternavigation der Verwaltung (sieben Gruppen) -->
   <div class="admin-subnav-wrap" id="adminSubnavWrap">
+    <!-- Ab v0.154: stets sichtbare Anzeige, welche Organisation bearbeitet wird -->
+    <div class="admin-context-bar" id="adminContextBar">
+      <span class="acb-label" data-i18n="acb_label">Du bearbeitest:</span>
+      <span class="acb-emblem" id="acbEmblem"></span>
+      <strong class="acb-name" id="acbOrgName"></strong>
+      <span class="acb-mark" id="acbMark"></span>
+      <span class="acb-switch" id="acbSwitchWrap" style="display:none;">
+        <label for="acbOrgSelect" data-i18n="acb_switch_label">Organisation wechseln:</label>
+        <select id="acbOrgSelect"></select>
+      </span>
+    </div>
     <nav class="admin-subnav" id="adminSubnav">
       <button type="button" class="admin-subnav-btn" data-group="konto" data-i18n="admin_group_konto">👤 Mein Konto</button>
       <button type="button" class="admin-subnav-btn" data-group="organisation" data-i18n="admin_group_organisation">🏢 Organisation</button>
@@ -3619,7 +3645,7 @@ if __name__ == "__main__":
   </div>
 
   <!-- ===== PRIVATE DATEN ZURUECKSETZEN (ab 11. Oktober 2026; ab 12. Oktober 2026 unterhalb der Tabellen Privatbestand und Sammelobjekte) ===== -->
-  <details class="panel admin-collapsible" data-default-open="false" id="privResetPanel">
+  <details class="panel admin-collapsible" data-default-open="false" id="privResetPanel" data-scope="self">
     <summary><h2 data-i18n="panel_priv_reset">Private Daten zurücksetzen</h2></summary>
     <div class="user-note" style="margin:0 0 6px 0;border-left:3px solid #FF3B5C;padding-left:10px;" data-i18n="hint_priv_reset">Für einen Neuanfang, z. B. nach einem Wipe im Spiel: Entfernt die ausgewählten eigenen Einträge in einem Schritt. Projektfortschritte und Zusagen werden automatisch neu berechnet, Zuordnungen zu entfernten Projekten sauber gelöst. Jeder Reset lässt sich 7 Tage lang wiederherstellen.</div>
     <div id="privResetOptions"></div>
@@ -5095,6 +5121,14 @@ const I18N = {
   "scope_tooltip_all": "Gilt für alle Organisationen gleichzeitig.",
   "scope_tooltip_org": "Gilt nur für die aktuell aktive Organisation.",
   "scope_tooltip_org_select": "Gilt für die im Bereich ausgewählte Organisation.",
+  "acb_label": "Du bearbeitest:",
+  "acb_switch_label": "Organisation wechseln:",
+  "acb_own": "★ eigene Organisation",
+  "acb_foreign": "⚠ nicht deine eigene Organisation",
+  "acb_tooltip": "Alle Einstellungen mit dem Schild 🏢 gelten nur für diese Organisation. Bereiche mit 🌐 gelten für alle Organisationen.",
+  "acb_switch_tooltip": "Wechselt die gesamte geöffnete Organisation – auch Bestand, Projekte usw. zeigen danach diese Organisation.",
+  "scope_org_only": "nur {org}",
+  "msg_saved_for_org": "für „{org}“",
   "panel_personal_settings": "Persönliche Einstellungen",
   "label_sprache": "Sprache",
   "hint_personal_capture_assign": "Zeigt nach dem Speichern neuer Einträge passende offene Projekte zur Zuordnung an. Dieselbe Einstellung steht auch direkt in den Erfassungsformularen.",
@@ -6337,6 +6371,14 @@ const I18N = {
   "scope_tooltip_all": "Applies to all organizations at once.",
   "scope_tooltip_org": "Applies only to the currently active organization.",
   "scope_tooltip_org_select": "Applies to the organization selected in this section.",
+  "acb_label": "You are editing:",
+  "acb_switch_label": "Switch organization:",
+  "acb_own": "★ your own organization",
+  "acb_foreign": "⚠ not your own organization",
+  "acb_tooltip": "All settings marked 🏢 apply only to this organization. Sections marked 🌐 apply to all organizations.",
+  "acb_switch_tooltip": "Switches the entire open organization – stock, projects etc. will then show this organization too.",
+  "scope_org_only": "only {org}",
+  "msg_saved_for_org": "for “{org}”",
   "panel_personal_settings": "Personal settings",
   "label_sprache": "Language",
   "hint_personal_capture_assign": "After saving new entries, shows matching open projects for assignment. The same setting is also available directly in the entry forms.",
@@ -7579,6 +7621,14 @@ const I18N = {
   "scope_tooltip_all": "Concerne toutes les organisations à la fois.",
   "scope_tooltip_org": "Ne concerne que l'organisation active.",
   "scope_tooltip_org_select": "Concerne l'organisation choisie dans cette section.",
+  "acb_label": "Vous modifiez :",
+  "acb_switch_label": "Changer d’organisation :",
+  "acb_own": "★ votre organisation",
+  "acb_foreign": "⚠ pas votre propre organisation",
+  "acb_tooltip": "Tous les paramètres marqués 🏢 ne concernent que cette organisation. Les sections marquées 🌐 concernent toutes les organisations.",
+  "acb_switch_tooltip": "Change toute l’organisation ouverte – le stock, les projets, etc. afficheront ensuite cette organisation.",
+  "scope_org_only": "uniquement {org}",
+  "msg_saved_for_org": "pour « {org} »",
   "panel_personal_settings": "Paramètres personnels",
   "label_sprache": "Langue",
   "hint_personal_capture_assign": "Après l'enregistrement de nouvelles entrées, propose les projets ouverts correspondants. Le même réglage figure aussi dans les formulaires de saisie.",
@@ -7895,6 +7945,8 @@ async function changeLanguage(lang){
   if(currentUser && roleAtLeast(currentUser.role, 'admin')){
     if(typeof renderCatalogLists === 'function') renderCatalogLists();
   }
+  // Ab v0.154: Bereichs-Schilder und "Du bearbeitest"-Leiste in der neuen Sprache
+  if(currentUser && typeof updateAdminScopeBadges === 'function') updateAdminScopeBadges();
   const helpModal = document.getElementById('helpModal');
   if(helpModal && helpModal.style.display !== 'none' && typeof renderHelpContent === 'function'){
     renderHelpContent();
@@ -9511,6 +9563,7 @@ function applyOrgBranding(){
     applyOrgSymbol(org ? org.symbol : 'wolf');
   }
   syncNestedWatermarks();
+  if(typeof renderAdminContextBar === 'function') renderAdminContextBar();
 }
 
 // Verschachtelt zusaetzlich zum einen grossen globalen Hintergrund-
@@ -9977,7 +10030,7 @@ async function saveOrgBranding(){
   if(ok) await logAction('Organisation individualisiert', org.name);
   pendingEmblemDataUrl = undefined;
   applyOrgBranding();
-  setStatusMsg(statusEl, ok ? t('msg_org_branding_saved') : t('msg_save_failed'), !ok);
+  setStatusMsg(statusEl, ok ? withOrgName(t('msg_org_branding_saved')) : t('msg_save_failed'), !ok);
   setTimeout(()=>{ statusEl.textContent=''; }, 3000);
 }
 document.getElementById('btnSaveOrgBranding').addEventListener('click', saveOrgBranding);
@@ -10066,7 +10119,7 @@ async function saveOrgInfo(){
   const ok = await saveOrganizations();
   if(ok) await logAction('Organisations-Information geändert', org.infoTitle || org.name);
   renderOrgInfoDisplay();
-  setStatusMsg(statusEl, ok ? t('msg_org_info_saved') : t('msg_save_failed'), !ok);
+  setStatusMsg(statusEl, ok ? withOrgName(t('msg_org_info_saved')) : t('msg_save_failed'), !ok);
   setTimeout(()=>{ statusEl.textContent=''; }, 3000);
 }
 document.getElementById('btnSaveOrgInfo').addEventListener('click', saveOrgInfo);
@@ -10116,7 +10169,7 @@ document.getElementById('btnSaveDefaultPassword').addEventListener('click', asyn
   }
   setStatusMsg(statusEl, t('msg_saving'), false);
   const ok = await saveOrgDefaultPassword(newValue);
-  setStatusMsg(statusEl, ok ? t('msg_default_password_saved') : t('msg_save_failed'), !(ok));
+  setStatusMsg(statusEl, ok ? withOrgName(t('msg_default_password_saved')) : t('msg_save_failed'), !(ok));
   if(ok) await logAction('Standard-Passwort geändert', t('label_default_password'));
   setTimeout(()=>{ statusEl.textContent=''; }, 3000);
 });
@@ -10144,7 +10197,7 @@ document.getElementById('btnSaveDiscord').addEventListener('click', async ()=>{
   }
   setStatusMsg(statusEl, t('msg_saving'), false);
   const ok = await saveOrgDiscordSettings(settings);
-  setStatusMsg(statusEl, ok ? t('msg_discord_saved') : t('msg_save_failed'), !(ok));
+  setStatusMsg(statusEl, ok ? withOrgName(t('msg_discord_saved')) : t('msg_save_failed'), !(ok));
   if(ok) await logAction('Discord-Benachrichtigungen geändert', settings.webhookUrl ? t('label_discord_aktiv') : t('label_discord_deaktiviert'));
   setTimeout(()=>{ statusEl.textContent=''; }, 3000);
 });
@@ -11139,8 +11192,9 @@ function renderOrgSwitcher(){
   const sorted = [...ORGANIZATIONS].sort((a,b)=> a.id===ownOrgId ? -1 : b.id===ownOrgId ? 1 : a.name.localeCompare(b.name));
   select.innerHTML = sorted.map(o=> `<option value="${escapeHtml(o.id)}" ${o.id===currentOrgId?'selected':''}>${escapeHtml(o.name)}${o.id===ownOrgId?' ★':''}</option>`).join('');
 }
-document.getElementById('orgSwitcher').addEventListener('change', (e)=>{
-  switchOrganization(e.target.value);
+document.getElementById('orgSwitcher').addEventListener('change', async (e)=>{
+  await switchOrganization(e.target.value);
+  renderAdminContextBar();
 });
 
 // Wechselt die aktive Organisation (nur der Besitzer kann das) und lädt
@@ -23031,14 +23085,14 @@ document.getElementById('tplImportKind').addEventListener('change', (e)=>{
 function updateAdminScopeBadges(){
   const org = (typeof ORGANIZATIONS !== 'undefined' ? ORGANIZATIONS : []).find(o=>o.id === currentOrgId);
   const orgName = org ? org.name : '';
-  document.querySelectorAll('.admin-group [data-scope]').forEach(panel=>{
+  document.querySelectorAll('.admin-group [data-scope], #privResetPanel[data-scope]').forEach(panel=>{
     let scope = panel.dataset.scope;
     if(scope === 'org-or-all') scope = (currentUser && currentUser.role === 'owner') ? 'all' : 'org';
     let text;
     if(scope === 'self') text = '👤 ' + t('scope_self');
     else if(scope === 'all') text = '🌐 ' + t('scope_all');
     else if(scope === 'org-select') text = '🏢 ' + t('scope_org_select');
-    else text = '🏢 ' + (orgName || t('scope_org'));
+    else text = '🏢 ' + (orgName ? t('scope_org_only').replace('{org}', orgName) : t('scope_org'));
     const h2 = panel.querySelector(':scope > summary h2, :scope > h2');
     if(!h2) return;
     let badge = h2.querySelector('.scope-badge');
@@ -23049,8 +23103,55 @@ function updateAdminScopeBadges(){
     }
     badge.textContent = text;
     badge.title = t('scope_tooltip_' + scope.replace('-', '_'));
+    badge.classList.toggle('scope-badge--org', scope === 'org');
+    badge.classList.toggle('scope-badge--all', scope === 'all');
   });
+  renderAdminContextBar();
 }
+
+// Ab v0.154 (Nutzerwunsch 12. Dezember 2026): stets sichtbare Anzeige
+// oben in der Verwaltung, welche Organisation gerade bearbeitet wird --
+// mit Emblem/Akzentfarbe, Hinweis, ob es die eigene ist, und fuer den
+// Besitzer einem Auswahlfeld zum Wechseln (echter Wechsel ueber
+// switchOrganization(), identisch zum Wechsler in der Kopfzeile).
+function currentOrgName(){
+  const org = (typeof ORGANIZATIONS !== 'undefined' ? ORGANIZATIONS : []).find(o=>o.id === currentOrgId);
+  return org ? org.name : '';
+}
+function withOrgName(msg){
+  const name = currentOrgName();
+  if(!name) return msg;
+  return String(msg).replace(/[.!]\s*$/, '') + ' – ' + t('msg_saved_for_org').replace('{org}', name) + '.';
+}
+function renderAdminContextBar(){
+  const bar = document.getElementById('adminContextBar');
+  if(!bar || !currentUser) return;
+  const org = (typeof ORGANIZATIONS !== 'undefined' ? ORGANIZATIONS : []).find(o=>o.id === currentOrgId);
+  document.getElementById('acbOrgName').textContent = org ? org.name : '–';
+  const emblem = document.getElementById('acbEmblem');
+  emblem.innerHTML = (org && org.emblem) ? `<img src="${escapeHtml(org.emblem)}" alt="">` : '<span class="acb-dot"></span>';
+  const own = currentOrgId === currentUser.organizationId;
+  bar.classList.toggle('acb-foreign', !own);
+  document.getElementById('acbMark').textContent = own ? t('acb_own') : t('acb_foreign');
+  bar.title = t('acb_tooltip');
+  const wrap = document.getElementById('acbSwitchWrap');
+  const sel = document.getElementById('acbOrgSelect');
+  const isOwner = currentUser.role === 'owner';
+  wrap.style.display = isOwner ? '' : 'none';
+  if(isOwner){
+    const ownOrgId = currentUser.organizationId;
+    const sorted = [...ORGANIZATIONS].sort((a,b)=> a.id===ownOrgId ? -1 : b.id===ownOrgId ? 1 : a.name.localeCompare(b.name));
+    sel.innerHTML = sorted.map(o=> `<option value="${escapeHtml(o.id)}" ${o.id===currentOrgId?'selected':''}>${escapeHtml(o.name)}${o.id===ownOrgId?' ★':''}</option>`).join('');
+    sel.title = t('acb_switch_tooltip');
+  }
+}
+document.getElementById('acbOrgSelect').addEventListener('change', async (e)=>{
+  const target = e.target.value;
+  if(!currentUser || currentUser.role !== 'owner' || target === currentOrgId) return;
+  await switchOrganization(target);
+  renderOrgSwitcher();
+  renderAdminContextBar();
+});
 
 // Persoenliche Einstellungen (Mein Konto)
 function syncPersonalLanguageSelect(){
