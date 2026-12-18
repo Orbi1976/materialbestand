@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Version: 0.154 -->
+<!-- Version: 0.155 -->
 <!--
   Ursprung/Herkunftsnachweis: Neorob1976 · 69126
   Diese Anwendung wurde für eine bestimmte Organisation entwickelt.
@@ -577,6 +577,12 @@ label.capture-assign-toggle-label span{flex:1 1 auto;min-width:0;}
 .fb-sum-row span{color:var(--ink-soft);}
 
 /* Ab 1. November 2026 (v0.141): Unternavigation der Verwaltung */
+/* Ab v0.155: Herkunfts-Kennzeichen und Quellen-Hinweis */
+.src-badge{font-size:9.5px;padding:1px 6px;border:1px solid #2ee59d;color:#2ee59d;border-radius:3px;margin-left:4px;cursor:help;white-space:nowrap;}
+.src-active-note{margin:0 0 8px 0;font-size:12px;}
+.src-active-note.ds-note-off{color:#FFB020;font-weight:700;}
+#dataSourcesTable select{min-width:190px;}
+#scmdbImportPanel button:disabled,#locSyncPanel button:disabled{opacity:0.4;cursor:not-allowed;filter:grayscale(0.6);}
 .admin-subnav-wrap{margin:0 0 16px;position:sticky;top:0;z-index:20;background:rgba(5,8,12,0.96);padding:6px 0;}
 /* Ab v0.154: Kontextleiste "Du bearbeitest" und deutlichere Bereichs-Schilder */
 .admin-context-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 8px;padding:8px 12px;border:1px solid var(--cyan);border-left-width:5px;border-radius:var(--radius);background:rgba(0,20,30,0.75);font-family:'Share Tech Mono', monospace;font-size:13px;}
@@ -2390,6 +2396,17 @@ body.device-mobile .ocr-desktop-path-hint{display:none;}
     </div>
   </details>
 
+  <!-- Ab v0.155: Datenquellen -- massgebliche Quelle je Bereich (nur Besitzer, global) -->
+  <details class="panel admin-collapsible" data-default-open="false" id="dataSourcesPanel" data-scope="all" style="display:none;">
+    <summary><h2 data-i18n="panel_datenquellen">Datenquellen</h2></summary>
+    <div class="user-note" style="margin:0 0 12px 0;" data-i18n="hint_datenquellen">Legt fest, aus welcher Quelle die automatischen Abgleiche ihre Daten beziehen. Gilt für alle Organisationen.</div>
+    <div id="dataSourcesTable"></div>
+    <div style="display:flex;gap:10px;margin-top:12px;">
+      <button type="button" class="btn-primary" id="btnSaveDataSources" data-i18n="btn_datenquellen_speichern">Speichern</button>
+    </div>
+    <div class="status-msg" id="dataSourcesStatus"></div>
+  </details>
+
   </div>
 
   <div class="admin-group" data-group="vorlagen">
@@ -2470,6 +2487,7 @@ body.device-mobile .ocr-desktop-path-hint{display:none;}
     <section class="admin-subpanel" id="scmdbImportPanel" style="display:none;">
       <!-- Ab v0.151: automatischer Abgleich mit scmdb.net (Paket + Vorschau) -->
       <h3 class="admin-subpanel-title" data-i18n="panel_scmdb_auto">Automatischer Abgleich mit scmdb.net</h3>
+      <div class="user-note src-active-note" id="scmdbSourceNote"></div>
       <div class="user-note" data-i18n="hint_scmdb_auto">Gleicht die Rezept-Vorlagen mit der neuesten LIVE-Version von scmdb.net ab (PTU-Stände werden nie verwendet). Nichts wird gespeichert, bevor du die Vorschau geprüft und auf „Übernehmen“ geklickt hast. Wikelo-Angebote sind nicht betroffen.</div>
       <ol class="tpl-steps">
         <li data-i18n="scmdb_step_1">Vorher sichern: Daten & Sicherung → „Vollständige Sicherung herunterladen“.</li>
@@ -2673,7 +2691,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-SCRIPT_VERSION = "1"
+SCRIPT_VERSION = "2"  # 2 = zusaetzlich GUIDs der Bauplaene (ab Anwendung v0.155)
 FORMAT_ID = "mb-scmdb-abgleich"
 FORMAT_VERSION = 1
 BASE = "https://scmdb.net"
@@ -2828,8 +2846,14 @@ def convert(data, version):
                 "minQuality": num(mq, f"{where} ({name}) Qualitaet") if mq is not None else None,
                 "slot": s.get("name"),
             })
+        guid = bp.get("guid")
+        entity = bp.get("productEntityClass")
         out.append({
             "name": name,
+            # Stabile IDs aus den Spieldaten (ab Script 2) - damit erkennt
+            # die Anwendung Umbenennungen eindeutig.
+            "guid": guid if isinstance(guid, str) and guid.strip() else None,
+            "productEntityClass": entity if isinstance(entity, str) and entity.strip() else None,
             "tag": bp.get("tag"),
             "gear": bp.get("gear"),
             "type": bp.get("type"),
@@ -3007,6 +3031,7 @@ if __name__ == "__main__":
     <section class="admin-subpanel admin-subpanel-inline" id="locSyncPanel" style="display:none;">
       <h3 class="admin-subpanel-title" data-i18n="panel_locsync">Lagerorte mit UEX abgleichen</h3>
       <div class="user-note" style="margin:0 0 12px 0;" data-i18n="hint_locsync">Ergänzt die Lagerort-Auswahl um neue Systeme, Stationen, Städte sowie Außenposten und Orte mit Lager, Fracht oder Handel – nur LIVE-Daten von UEX. Es wird nie ein Lagerort gelöscht. Umbenennungen werden als Alias geführt: gespeicherte Bestände, Sammelobjekte und Projekte bleiben unverändert und werden unter der neuen Bezeichnung angezeigt. Vor dem Abgleich eine vollständige Sicherung herunterladen.</div>
+      <div class="user-note src-active-note" id="locSyncSourceNote"></div>
       <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
         <button type="button" class="btn-primary" id="btnLocSyncStart" data-i18n="btn_locsync_start">Abgleich mit UEX starten</button>
         <button type="button" class="btn-ghost" id="btnLocSyncRestore" style="display:none;font-size:11px;" data-i18n="btn_locsync_restore">↺ Vorherige Lagerort-Liste wiederherstellen</button>
@@ -5039,7 +5064,7 @@ const I18N = {
   "scmdb_msg_verworfen": "Vorschau verworfen. Es wurde nichts geändert.",
   "scmdb_msg_zwischenzeitlich_geaendert": "Die Vorlagen wurden zwischenzeitlich an anderer Stelle geändert. Die Vorschau wurde neu berechnet – bitte erneut prüfen. Es wurde nichts gespeichert.",
   "scmdb_msg_speichern_fehlgeschlagen": "Speichern fehlgeschlagen – es wurde nichts geändert. Bitte Verbindung prüfen und erneut versuchen.",
-  "scmdb_msg_uebernommen": "Übernommen: {ren} umbenannt, {neu} neue Rezepte, {mengen} Mengen, {mat} Material-Änderungen, {q} Mindestqualitäten, {kat} Katalog-Einträge. Sicherung wurde heruntergeladen.",
+  "scmdb_msg_uebernommen": "Übernommen: {link} verknüpft, {ren} umbenannt, {neu} neue Rezepte, {mengen} Mengen, {mat} Material-Änderungen, {q} Mindestqualitäten, {kat} Katalog-Einträge. Sicherung wurde heruntergeladen.",
   "scmdb_msg_katalog_fehler": "Achtung: Die Katalog-Ergänzung konnte nicht vollständig gespeichert werden.",
   "scmdb_err_kein_json": "Die Datei ist keine gültige Ergebnisdatei (kein JSON).",
   "scmdb_err_format": "Die Datei ist keine Ergebnisdatei des Abgleich-Pakets (scmdb-abgleich_….json).",
@@ -5065,7 +5090,7 @@ const I18N = {
   "scmdb_grp_alternatives": "Rezepte mit Alternativen",
   "scmdb_grp_variants_covered": "Varianten, bereits abgedeckt",
   "scmdb_grp_not_in_scmdb": "Vorlagen ohne Gegenstück bei scmdb.net",
-  "scmdb_grp_hint_rename": "Die Vorlage gibt es bei scmdb.net nicht mehr unter diesem Namen, aber genau ein neues Rezept mit identischen Zutaten und Mengen. Die Vorlage wird umbenannt und behält ihre Verknüpfung zu Projekten.",
+  "scmdb_grp_hint_rename": "Die Vorlage gibt es bei scmdb.net nicht mehr unter diesem Namen, aber genau ein neues Rezept mit identischen Zutaten und Mengen. Oder: Die gespeicherte ID zeigt auf einen Bauplan, der an der Quelle jetzt anders heißt. Die Vorlage wird umbenannt und behält ihre Verknüpfung zu Projekten.",
   "scmdb_grp_hint_new_recipe": "Rezepte, die es bei scmdb.net gibt, aber noch nicht als Vorlage. Farbvarianten mit gleichen Zutaten werden wie bisher zu einer Vorlage zusammengefasst. Die Kategorie kann angepasst werden.",
   "scmdb_grp_hint_qty_update": "Die Menge bei scmdb.net weicht von der Vorlage ab.",
   "scmdb_grp_hint_qty_fill": "Die Vorlage hat für dieses Material noch keine Menge.",
@@ -5127,6 +5152,34 @@ const I18N = {
   "acb_foreign": "⚠ nicht deine eigene Organisation",
   "acb_tooltip": "Alle Einstellungen mit dem Schild 🏢 gelten nur für diese Organisation. Bereiche mit 🌐 gelten für alle Organisationen.",
   "acb_switch_tooltip": "Wechselt die gesamte geöffnete Organisation – auch Bestand, Projekte usw. zeigen danach diese Organisation.",
+  "panel_datenquellen": "Datenquellen",
+  "hint_datenquellen": "Legt fest, aus welcher Quelle die automatischen Abgleiche ihre Daten beziehen. Gilt für alle Organisationen. Jede Vorlage und jeder Lagerort merkt sich die Kennung (ID) je Quelle – ein Wechsel der Quelle löscht keine bestehenden Verknüpfungen. Eine offizielle Schnittstelle von CIG ist angekündigt, aber noch nicht verfügbar; sobald es sie gibt, wird sie hier wählbar.",
+  "ds_col_bereich": "Bereich",
+  "ds_col_quelle": "Maßgebliche Quelle",
+  "ds_col_stand": "Stand",
+  "ds_area_templates": "Rezept-Vorlagen",
+  "ds_area_locations": "Lagerorte",
+  "ds_nicht_verfuegbar": "(noch nicht verfügbar)",
+  "ds_stand_verknuepft": "{q}: {n} von {total} verknüpft",
+  "ds_stand_zuletzt": " · zuletzt übernommener Abgleich{v} am {d}",
+  "ds_stand_nie": " · noch kein Abgleich übernommen",
+  "btn_datenquellen_speichern": "Speichern",
+  "ds_msg_gespeichert": "Datenquellen gespeichert.",
+  "ds_msg_gewechselt": "Datenquellen gespeichert. Verknüpfungen zur bisherigen Quelle bleiben erhalten; die Einträge werden beim nächsten Abgleich zusätzlich mit der neuen Quelle verknüpft.",
+  "ds_note_aktiv": "Maßgebliche Quelle: {q} (festgelegt unter Daten & Sicherung → Datenquellen).",
+  "ds_note_inaktiv": "Für diesen Bereich ist „{q}“ als Quelle festgelegt. Der Abgleich mit {this} ist deshalb ausgeschaltet (änderbar unter Daten & Sicherung → Datenquellen).",
+  "src_tip_verknuepft": "Verknüpft mit {q}",
+  "src_tip_herkunft": "Herkunft: {q}",
+  "src_tip_abgeglichen": "zuletzt abgeglichen mit {q}{v} am {d}",
+  "src_tip_bearbeitet": "danach von Hand bearbeitet am {d}",
+  "src_origin_manual": "von Hand angelegt",
+  "src_origin_import": "Import",
+  "src_btn_stand_vermerken": "Abgleich-Stand vermerken ({n})",
+  "src_msg_nur_stand": "Für {n} verknüpfte Einträge lässt sich der Abgleich-Stand vermerken (ändert keine Inhalte).",
+  "scmdb_grp_link": "Mit Quelle verknüpfen",
+  "scmdb_grp_hint_link": "Merkt sich bei der Vorlage die feste Kennung (ID) des Bauplans aus den Spieldaten. Der Inhalt der Vorlage ändert sich dadurch nicht. Damit werden spätere Umbenennungen eindeutig erkannt – auch mit einer künftigen offiziellen Schnittstelle. Beim ersten Abgleich sind das fast alle Vorlagen, danach nur noch neue.",
+  "scmdb_note_gleiche_id": "gleiche ID in den Spieldaten",
+  "scmdb_note_id_aktualisiert": "ID aktualisiert",
   "scope_org_only": "nur {org}",
   "msg_saved_for_org": "für „{org}“",
   "panel_personal_settings": "Persönliche Einstellungen",
@@ -6289,7 +6342,7 @@ const I18N = {
   "scmdb_msg_verworfen": "Preview discarded. Nothing was changed.",
   "scmdb_msg_zwischenzeitlich_geaendert": "The templates were changed elsewhere in the meantime. The preview has been recalculated – please check again. Nothing was saved.",
   "scmdb_msg_speichern_fehlgeschlagen": "Saving failed – nothing was changed. Please check the connection and try again.",
-  "scmdb_msg_uebernommen": "Applied: {ren} renamed, {neu} new recipes, {mengen} quantities, {mat} material changes, {q} minimum qualities, {kat} catalog entries. A backup was downloaded.",
+  "scmdb_msg_uebernommen": "Applied: {link} linked, {ren} renamed, {neu} new recipes, {mengen} quantities, {mat} material changes, {q} minimum qualities, {kat} catalog entries. A backup was downloaded.",
   "scmdb_msg_katalog_fehler": "Warning: the catalog additions could not be saved completely.",
   "scmdb_err_kein_json": "The file is not a valid result file (not JSON).",
   "scmdb_err_format": "The file is not a result file of the comparison package (scmdb-abgleich_….json).",
@@ -6315,7 +6368,7 @@ const I18N = {
   "scmdb_grp_alternatives": "Recipes with alternatives",
   "scmdb_grp_variants_covered": "Variants already covered",
   "scmdb_grp_not_in_scmdb": "Templates without a match on scmdb.net",
-  "scmdb_grp_hint_rename": "This template no longer exists on scmdb.net under this name, but exactly one new recipe has identical ingredients and quantities. The template is renamed and keeps its link to projects.",
+  "scmdb_grp_hint_rename": "This template no longer exists on scmdb.net under this name, but exactly one new recipe has identical ingredients and quantities. Or: the stored ID points to a blueprint that now has a different name at the source. The template is renamed and keeps its link to projects.",
   "scmdb_grp_hint_new_recipe": "Recipes that exist on scmdb.net but not yet as a template. Colour variants with the same ingredients are combined into one template as before. The category can be adjusted.",
   "scmdb_grp_hint_qty_update": "The quantity on scmdb.net differs from the template.",
   "scmdb_grp_hint_qty_fill": "The template has no quantity for this material yet.",
@@ -6377,6 +6430,34 @@ const I18N = {
   "acb_foreign": "⚠ not your own organization",
   "acb_tooltip": "All settings marked 🏢 apply only to this organization. Sections marked 🌐 apply to all organizations.",
   "acb_switch_tooltip": "Switches the entire open organization – stock, projects etc. will then show this organization too.",
+  "panel_datenquellen": "Data sources",
+  "hint_datenquellen": "Defines which source the automatic comparisons take their data from. Applies to all organizations. Every template and storage location remembers its identifier (ID) per source – switching the source does not remove existing links. An official CIG interface has been announced but is not available yet; once it exists, it can be selected here.",
+  "ds_col_bereich": "Area",
+  "ds_col_quelle": "Authoritative source",
+  "ds_col_stand": "Status",
+  "ds_area_templates": "Recipe templates",
+  "ds_area_locations": "Storage locations",
+  "ds_nicht_verfuegbar": "(not available yet)",
+  "ds_stand_verknuepft": "{q}: {n} of {total} linked",
+  "ds_stand_zuletzt": " · last applied comparison{v} on {d}",
+  "ds_stand_nie": " · no comparison applied yet",
+  "btn_datenquellen_speichern": "Save",
+  "ds_msg_gespeichert": "Data sources saved.",
+  "ds_msg_gewechselt": "Data sources saved. Links to the previous source are kept; entries will additionally be linked to the new source during the next comparison.",
+  "ds_note_aktiv": "Authoritative source: {q} (set under Data & backup → Data sources).",
+  "ds_note_inaktiv": "“{q}” is set as the source for this area. The comparison with {this} is therefore switched off (change under Data & backup → Data sources).",
+  "src_tip_verknuepft": "Linked with {q}",
+  "src_tip_herkunft": "Origin: {q}",
+  "src_tip_abgeglichen": "last compared with {q}{v} on {d}",
+  "src_tip_bearbeitet": "edited by hand afterwards on {d}",
+  "src_origin_manual": "created by hand",
+  "src_origin_import": "import",
+  "src_btn_stand_vermerken": "Record comparison status ({n})",
+  "src_msg_nur_stand": "The comparison status can be recorded for {n} linked entries (does not change any content).",
+  "scmdb_grp_link": "Link to source",
+  "scmdb_grp_hint_link": "Stores the fixed identifier (ID) of the blueprint from the game data with the template. The template's content does not change. This lets later renames be detected reliably – including with a future official interface. On the first comparison this covers almost all templates, afterwards only new ones.",
+  "scmdb_note_gleiche_id": "same ID in the game data",
+  "scmdb_note_id_aktualisiert": "ID updated",
   "scope_org_only": "only {org}",
   "msg_saved_for_org": "for “{org}”",
   "panel_personal_settings": "Personal settings",
@@ -7539,7 +7620,7 @@ const I18N = {
   "scmdb_msg_verworfen": "Aperçu abandonné. Rien n’a été modifié.",
   "scmdb_msg_zwischenzeitlich_geaendert": "Les modèles ont été modifiés ailleurs entre-temps. L’aperçu a été recalculé – veuillez vérifier à nouveau. Rien n’a été enregistré.",
   "scmdb_msg_speichern_fehlgeschlagen": "Échec de l’enregistrement – rien n’a été modifié. Vérifiez la connexion et réessayez.",
-  "scmdb_msg_uebernommen": "Appliqué : {ren} renommés, {neu} nouvelles recettes, {mengen} quantités, {mat} modifications de matériaux, {q} qualités minimales, {kat} entrées de catalogue. Une sauvegarde a été téléchargée.",
+  "scmdb_msg_uebernommen": "Appliqué : {link} liés, {ren} renommés, {neu} nouvelles recettes, {mengen} quantités, {mat} modifications de matériaux, {q} qualités minimales, {kat} entrées de catalogue. Une sauvegarde a été téléchargée.",
   "scmdb_msg_katalog_fehler": "Attention : les ajouts au catalogue n’ont pas pu être entièrement enregistrés.",
   "scmdb_err_kein_json": "Le fichier n’est pas un fichier de résultat valide (pas de JSON).",
   "scmdb_err_format": "Le fichier n’est pas un fichier de résultat du paquet de comparaison (scmdb-abgleich_….json).",
@@ -7565,7 +7646,7 @@ const I18N = {
   "scmdb_grp_alternatives": "Recettes avec alternatives",
   "scmdb_grp_variants_covered": "Variantes déjà couvertes",
   "scmdb_grp_not_in_scmdb": "Modèles sans correspondance sur scmdb.net",
-  "scmdb_grp_hint_rename": "Ce modèle n’existe plus sous ce nom sur scmdb.net, mais exactement une nouvelle recette a les mêmes ingrédients et quantités. Le modèle est renommé et garde son lien avec les projets.",
+  "scmdb_grp_hint_rename": "Ce modèle n’existe plus sous ce nom sur scmdb.net, mais exactement une nouvelle recette a les mêmes ingrédients et quantités. Ou : l’ID enregistré désigne un plan qui porte désormais un autre nom à la source. Le modèle est renommé et garde son lien avec les projets.",
   "scmdb_grp_hint_new_recipe": "Recettes présentes sur scmdb.net mais pas encore comme modèle. Les variantes de couleur aux mêmes ingrédients sont regroupées en un modèle, comme avant. La catégorie peut être modifiée.",
   "scmdb_grp_hint_qty_update": "La quantité sur scmdb.net diffère du modèle.",
   "scmdb_grp_hint_qty_fill": "Le modèle n’a pas encore de quantité pour ce matériau.",
@@ -7627,6 +7708,34 @@ const I18N = {
   "acb_foreign": "⚠ pas votre propre organisation",
   "acb_tooltip": "Tous les paramètres marqués 🏢 ne concernent que cette organisation. Les sections marquées 🌐 concernent toutes les organisations.",
   "acb_switch_tooltip": "Change toute l’organisation ouverte – le stock, les projets, etc. afficheront ensuite cette organisation.",
+  "panel_datenquellen": "Sources de données",
+  "hint_datenquellen": "Définit la source dont les comparaisons automatiques tirent leurs données. Concerne toutes les organisations. Chaque modèle et chaque lieu de stockage mémorise son identifiant (ID) par source – changer de source ne supprime aucun lien existant. Une interface officielle de CIG est annoncée mais pas encore disponible ; dès qu’elle existera, elle pourra être choisie ici.",
+  "ds_col_bereich": "Domaine",
+  "ds_col_quelle": "Source de référence",
+  "ds_col_stand": "État",
+  "ds_area_templates": "Modèles de recettes",
+  "ds_area_locations": "Lieux de stockage",
+  "ds_nicht_verfuegbar": "(pas encore disponible)",
+  "ds_stand_verknuepft": "{q} : {n} sur {total} liés",
+  "ds_stand_zuletzt": " · dernière comparaison appliquée{v} le {d}",
+  "ds_stand_nie": " · aucune comparaison appliquée pour l’instant",
+  "btn_datenquellen_speichern": "Enregistrer",
+  "ds_msg_gespeichert": "Sources de données enregistrées.",
+  "ds_msg_gewechselt": "Sources de données enregistrées. Les liens vers l’ancienne source sont conservés ; les entrées seront en plus liées à la nouvelle source lors de la prochaine comparaison.",
+  "ds_note_aktiv": "Source de référence : {q} (définie sous Données & sauvegarde → Sources de données).",
+  "ds_note_inaktiv": "« {q} » est définie comme source pour ce domaine. La comparaison avec {this} est donc désactivée (modifiable sous Données & sauvegarde → Sources de données).",
+  "src_tip_verknuepft": "Lié à {q}",
+  "src_tip_herkunft": "Origine : {q}",
+  "src_tip_abgeglichen": "dernière comparaison avec {q}{v} le {d}",
+  "src_tip_bearbeitet": "modifié à la main ensuite le {d}",
+  "src_origin_manual": "créé à la main",
+  "src_origin_import": "import",
+  "src_btn_stand_vermerken": "Enregistrer l’état de comparaison ({n})",
+  "src_msg_nur_stand": "L’état de comparaison peut être enregistré pour {n} entrées liées (aucun contenu n’est modifié).",
+  "scmdb_grp_link": "Lier à la source",
+  "scmdb_grp_hint_link": "Enregistre dans le modèle l’identifiant (ID) fixe du plan issu des données du jeu. Le contenu du modèle ne change pas. Les renommages ultérieurs sont ainsi reconnus de façon fiable – y compris avec une future interface officielle. Lors de la première comparaison, cela concerne presque tous les modèles, ensuite seulement les nouveaux.",
+  "scmdb_note_gleiche_id": "même ID dans les données du jeu",
+  "scmdb_note_id_aktualisiert": "ID mis à jour",
   "scope_org_only": "uniquement {org}",
   "msg_saved_for_org": "pour « {org} »",
   "panel_personal_settings": "Paramètres personnels",
@@ -7947,6 +8056,7 @@ async function changeLanguage(lang){
   }
   // Ab v0.154: Bereichs-Schilder und "Du bearbeitest"-Leiste in der neuen Sprache
   if(currentUser && typeof updateAdminScopeBadges === 'function') updateAdminScopeBadges();
+  if(currentUser && currentUser.role === 'owner' && typeof renderDataSourcesPanel === 'function') renderDataSourcesPanel();
   const helpModal = document.getElementById('helpModal');
   if(helpModal && helpModal.style.display !== 'none' && typeof renderHelpContent === 'function'){
     renderHelpContent();
@@ -8906,6 +9016,8 @@ async function saveUserEdit(idx){
     if(newRole==='owner') renderUnifiedTemplateList();
     document.getElementById('locationImportPanel').style.display = newRole==='owner' ? '' : 'none';
     document.getElementById('locSyncPanel').style.display = newRole==='owner' ? '' : 'none';
+    document.getElementById('dataSourcesPanel').style.display = newRole==='owner' ? '' : 'none';
+    if(newRole==='owner') loadDataSourceConfig().then(renderDataSourcesPanel);
     if(newRole==='owner') updateLocBackupButton();
     if(isAdminOrAbove) applyAdminPanelState();
     document.getElementById('orgSwitcherWrap').style.display = newRole==='owner' ? '' : 'none';
@@ -11169,6 +11281,8 @@ function completeLogin(user){
   document.getElementById('unifiedTemplateManagePanel').style.display = user.role==='owner' ? '' : 'none';
   document.getElementById('locationImportPanel').style.display = user.role==='owner' ? '' : 'none';
   document.getElementById('locSyncPanel').style.display = user.role==='owner' ? '' : 'none';
+  document.getElementById('dataSourcesPanel').style.display = user.role==='owner' ? '' : 'none';
+  if(user.role==='owner') loadDataSourceConfig().then(renderDataSourcesPanel);
   if(user.role==='owner') updateLocBackupButton();
   if(isOrgAdminOrAbove) applyAdminPanelState();
   document.getElementById('orgSwitcherWrap').style.display = user.role==='owner' ? '' : 'none';
@@ -13032,7 +13146,7 @@ function renderCatalogLists(){
       <div class="user-row">
         <div class="user-info">
           <span style="color:var(--ink-soft);font-size:11px;white-space:nowrap;">${escapeHtml(l.system)}</span>
-          <span>${escapeHtml(l.code)} – ${escapeHtml(l.name)}${l.uexId ? ` <span class="loc-uex-badge" title="${escapeHtml(t('tooltip_loc_uex').replace('{name}', l.uexName || ''))}">UEX</span>` : ''}${(Array.isArray(l.aliases) && l.aliases.length) ? ` <span class="loc-alias-list">${escapeHtml(t('label_loc_aliases').replace('{names}', l.aliases.join(' · ')))}</span>` : ''}</span>
+          <span>${escapeHtml(l.code)} – ${escapeHtml(l.name)}${getExtRef(l, 'uex') ? ` <span class="loc-uex-badge" title="${escapeHtml(t('tooltip_loc_uex').replace('{name}', getExtRef(l, 'uex').name || '') + (l.sync || l.origin ? ' · ' + describeSourceState('locations', l) : ''))}">UEX</span>` : ''}${(Array.isArray(l.aliases) && l.aliases.length) ? ` <span class="loc-alias-list">${escapeHtml(t('label_loc_aliases').replace('{names}', l.aliases.join(' · ')))}</span>` : ''}</span>
         </div>
         <div class="actions-cell"><button class="btn-icon" data-action="catalog-edit" data-kind="location" data-key="${escapeHtml(locLabel(l))}" title="${t('btn_edit')}">✎</button><button class="btn-icon danger" data-action="delete-location" data-idx="${idx}" title="${t('btn_delete')}">🗑</button></div>
       </div>
@@ -13460,7 +13574,7 @@ async function addLocation(){
     return;
   }
 
-  LOCATIONS.push({system, code, name});
+  LOCATIONS.push({system, code, name, origin: 'manual'}); // origin ab v0.155
   setStatusMsg(statusEl, t('msg_saving'), false);
   const ok = await saveLocations();
   if(ok) await logAction('Lagerort hinzugefügt', `${code} – ${name} (${system})`);
@@ -15121,7 +15235,7 @@ function renderUnifiedTemplateList(){
   let html = matches.map(({tpl, idx, kind})=>`
     <div class="user-row">
       <div class="user-info">
-        <span>${escapeHtml(tpl.name)} <span class="badge" style="font-size:9.5px;padding:1px 6px;background:${kind==='wikelo'?'rgba(255,166,48,0.15)':'rgba(0,216,255,0.1)'};color:${kind==='wikelo'?'var(--accent)':'var(--cyan)'};border:1px solid ${kind==='wikelo'?'var(--accent)':'var(--cyan)'};">${kind==='wikelo'?t('option_vorlagen_art_wikelo'):t('option_vorlagen_art_rezept')}</span></span>
+        <span>${escapeHtml(tpl.name)} <span class="badge" style="font-size:9.5px;padding:1px 6px;background:${kind==='wikelo'?'rgba(255,166,48,0.15)':'rgba(0,216,255,0.1)'};color:${kind==='wikelo'?'var(--accent)':'var(--cyan)'};border:1px solid ${kind==='wikelo'?'var(--accent)':'var(--cyan)'};">${kind==='wikelo'?t('option_vorlagen_art_wikelo'):t('option_vorlagen_art_rezept')}</span>${kind==='wikelo' ? '' : templateSourceBadge(tpl)}</span>
         <span style="color:var(--ink-soft);font-size:11px;">${escapeHtml(tpl.category)} · ${tpl.materials.length} ${t('label_materialien_kurz')}</span>
       </div>
       <div class="actions-cell">
@@ -15285,6 +15399,14 @@ async function saveTemplateEdit(){
   // Vorlage wird eine frische ID vergeben.
   const oldTpl = index != null ? array[index] : null;
   const newTpl = { id: oldTpl ? oldTpl.id : templateUid(), category, name, materials };
+  // Ab v0.155: Quell-Verknuepfung, Herkunft und Abgleich-Vermerk bleiben
+  // beim Bearbeiten erhalten; Bearbeitungszeitpunkt wird vermerkt.
+  if(oldTpl){
+    ['ext', 'origin', 'sync'].forEach(k=>{ if(oldTpl[k] != null) newTpl[k] = oldTpl[k]; });
+    newTpl.lastEditedAt = new Date().toISOString();
+  } else {
+    newTpl.origin = 'manual';
+  }
   if(index == null){
     array.push(newTpl);
   } else {
@@ -16881,6 +17003,7 @@ document.getElementById('btnImportLocations').addEventListener('click', async ()
     if(exists){
       skippedCount++;
     } else {
+      if(!loc.origin) loc.origin = 'import'; // ab v0.155
       LOCATIONS.push(loc);
       addedCount++;
     }
@@ -22946,13 +23069,20 @@ function carryOverTemplateIds(parsed, oldList){
     if(!o || !o.id) return;
     const k = normTemplateName(o.name);
     if(!pool.has(k)) pool.set(k, []);
-    pool.get(k).push(o.id);
+    pool.get(k).push(o);
   });
   let kept = 0;
   parsed.forEach(tpl=>{
-    const ids = pool.get(normTemplateName(tpl.name));
-    if(ids && ids.length){ tpl.id = ids.shift(); kept++; }
-    else if(!tpl.id){ tpl.id = templateUid(); }
+    const olds = pool.get(normTemplateName(tpl.name));
+    if(olds && olds.length){
+      const o = olds.shift();
+      tpl.id = o.id; kept++;
+      // Ab v0.155: Quell-Verknuepfung und Herkunft wandern mit
+      ['ext', 'origin', 'sync', 'lastEditedAt'].forEach(k=>{ if(o[k] != null && tpl[k] == null) tpl[k] = o[k]; });
+    } else {
+      if(!tpl.id) tpl.id = templateUid();
+      if(!tpl.origin) tpl.origin = 'import';
+    }
   });
   return kept;
 }
@@ -24340,6 +24470,146 @@ if __name__ == "__main__":
 `;
 
 // ============================================================
+// Datenquellen-Schicht (ab v0.155, Nutzerwunsch 18. Dezember 2026)
+// ------------------------------------------------------------
+// CIG hat eine offizielle Schnittstelle fuer Spieldaten angekuendigt,
+// Details sind noch unbekannt. Damit eine spaetere Anbindung nur einen
+// neuen Adapter braucht, laufen beide Abgleiche ueber diese Schicht:
+// - DATA_SOURCES: bekannte Quellen je Bereich ('templates' = Rezept-
+//   Vorlagen, 'locations' = Lagerorte). Noch nicht verfuegbare Quellen
+//   (CIG) werden angezeigt, sind aber nicht waehlbar.
+// - SOURCE_ADAPTERS: uebersetzen die Rohdaten einer Quelle in das
+//   interne, quellenneutrale Zwischenformat ("mb-quelldaten"). Vergleich,
+//   Vorschau und Uebernahme arbeiten nur mit diesem Format.
+// - Externe IDs je Quelle am Datensatz: ext = { <quelle>: { id, ... } }.
+//   Die bisherigen Felder uexId/uexKind/uexName an Lagerorten bleiben
+//   erhalten und werden weiter mitgeschrieben (aeltere Versionen der
+//   Anwendung lesen sie).
+// - Herkunft: origin ('manual' | 'import' | <quelle>) bei NEU angelegten
+//   Eintraegen; sync = { source, version, at } beim letzten Abgleich;
+//   lastEditedAt bei manueller Bearbeitung einer Vorlage.
+// Bestehende Datensaetze werden dabei nie umgeschrieben, nur ergaenzt.
+// Die maßgebliche Quelle je Bereich steht global (fuer alle
+// Organisationen) unter DATA_SOURCE_CONFIG_KEY.
+// ============================================================
+const DATA_SOURCE_CONFIG_KEY = 'data-sources-config';
+const DATA_SOURCE_AREAS = ['templates', 'locations'];
+const DATA_SOURCES = [
+  { id: 'scmdb', area: 'templates', label: 'scmdb.net', available: true },
+  { id: 'cig',   area: 'templates', label: 'CIG',       available: false },
+  { id: 'uex',   area: 'locations', label: 'UEX',       available: true },
+  { id: 'cig',   area: 'locations', label: 'CIG',       available: false }
+];
+const DATA_SOURCE_DEFAULTS = { templates: 'scmdb', locations: 'uex' };
+let dataSourceConfig = Object.assign({}, DATA_SOURCE_DEFAULTS);
+
+function dataSourcesFor(area){ return DATA_SOURCES.filter(s=>s.area === area); }
+function dataSourceInfo(area, id){ return DATA_SOURCES.find(s=>s.area === area && s.id === id) || null; }
+function dataSourceLabel(area, id){ const s = dataSourceInfo(area, id); return s ? s.label : String(id || ''); }
+function activeDataSource(area){
+  return dataSourceInfo(area, dataSourceConfig[area]) || dataSourceInfo(area, DATA_SOURCE_DEFAULTS[area]);
+}
+// Unbekannte Bereiche/Quellen werden verworfen -> immer gueltige Werte.
+function sanitizeDataSourceConfig(obj){
+  const out = Object.assign({}, DATA_SOURCE_DEFAULTS);
+  if(obj && typeof obj === 'object'){
+    DATA_SOURCE_AREAS.forEach(a=>{ if(typeof obj[a] === 'string' && dataSourceInfo(a, obj[a])) out[a] = obj[a]; });
+  }
+  return out;
+}
+async function loadDataSourceConfig(){
+  try{
+    const res = await window.storage.get(DATA_SOURCE_CONFIG_KEY, true);
+    dataSourceConfig = sanitizeDataSourceConfig(res && res.value ? JSON.parse(res.value) : null);
+  }catch(e){
+    dataSourceConfig = Object.assign({}, DATA_SOURCE_DEFAULTS);
+  }
+  return dataSourceConfig;
+}
+async function saveDataSourceConfig(cfg){
+  const clean = sanitizeDataSourceConfig(cfg);
+  try{
+    await window.storage.setOrThrow(DATA_SOURCE_CONFIG_KEY,
+      JSON.stringify(Object.assign({}, clean, { updatedAt: new Date().toISOString() })), true);
+    dataSourceConfig = clean;
+    return true;
+  }catch(e){
+    return false;
+  }
+}
+
+// ---- Externe Verknuepfung am Datensatz ----
+function getExtRef(obj, source){
+  if(!obj) return null;
+  if(obj.ext && obj.ext[source] && obj.ext[source].id) return obj.ext[source];
+  // Lagerorte aus v0.152-v0.154: Verknuepfung nur in den Altfeldern
+  if(source === 'uex' && obj.uexId) return { id: obj.uexId, kind: obj.uexKind || null, name: obj.uexName || null };
+  return null;
+}
+function setExtRef(obj, source, ref){
+  if(!obj || !ref || !ref.id) return;
+  obj.ext = (obj.ext && typeof obj.ext === 'object' && !Array.isArray(obj.ext)) ? obj.ext : {};
+  const clean = {};
+  Object.keys(ref).forEach(k=>{ if(ref[k] != null && ref[k] !== '') clean[k] = ref[k]; });
+  obj.ext[source] = clean;
+  if(source === 'uex'){ obj.uexId = ref.id; obj.uexKind = ref.kind || null; obj.uexName = ref.name || null; }
+}
+function markSynced(obj, source, version, at){
+  if(!obj) return;
+  obj.sync = { source, version: version || null, at };
+}
+// Kurzbeschreibung fuer Tooltips ("scmdb.net · 4.10.3-live… · 18.12.2026")
+function describeSourceState(area, obj){
+  if(!obj) return '';
+  const parts = [];
+  const linked = Object.keys(obj.ext || {}).filter(k=>obj.ext[k] && obj.ext[k].id);
+  if(area === 'locations' && obj.uexId && !linked.includes('uex')) linked.push('uex');
+  if(linked.length) parts.push(t('src_tip_verknuepft').replace('{q}', linked.map(k=>dataSourceLabel(area, k)).join(', ')));
+  if(obj.origin) parts.push(t('src_tip_herkunft').replace('{q}', obj.origin === 'manual' ? t('src_origin_manual') : obj.origin === 'import' ? t('src_origin_import') : dataSourceLabel(area, obj.origin)));
+  if(obj.sync && obj.sync.at){
+    parts.push(t('src_tip_abgeglichen').replace('{q}', dataSourceLabel(area, obj.sync.source))
+      .replace('{v}', obj.sync.version ? ' ' + obj.sync.version : '').replace('{d}', formatImportTimestamp(obj.sync.at)));
+  }
+  if(obj.lastEditedAt && (!obj.sync || !obj.sync.at || obj.lastEditedAt > obj.sync.at)) parts.push(t('src_tip_bearbeitet').replace('{d}', formatImportTimestamp(obj.lastEditedAt)));
+  return parts.join(' · ');
+}
+// Zaehlt Verknuepfungen und den juengsten Abgleich fuer die Uebersicht.
+function summarizeSourceLinks(list, area, source){
+  let linked = 0, last = null;
+  (list || []).forEach(o=>{
+    if(getExtRef(o, source)) linked++;
+    if(o && o.sync && o.sync.source === source && o.sync.at && (!last || o.sync.at > last.at)) last = o.sync;
+  });
+  return { total: (list || []).length, linked, last };
+}
+
+// ---- Adapter: Rohdaten einer Quelle -> Zwischenformat ----
+// templates: { format:'mb-quelldaten', area:'templates', source, gameVersion,
+//   fetchedAt, blueprints:[{ name, ref:{id,...}|null, gear, type, subtype,
+//   manufacturer, craftTime, alternatives, materials:[{name, kind,
+//   quantity, minQuality}] }] }
+// locations: { format:'mb-quelldaten', area:'locations', source, items:[{
+//   extId, kind, name, nickname, system, live, relevant }], systems:[...] }
+// Ein kuenftiger CIG-Adapter muss genau diese Formate liefern.
+const SOURCE_ADAPTERS = {
+  templates: {
+    scmdb: {
+      input: 'file',                       // Ergebnisdatei des Abruf-Pakets
+      validate: obj=>validateScmdbResult(obj),
+      toNeutral: obj=>scmdbResultToNeutral(obj)
+    }
+  },
+  locations: {
+    uex: {
+      input: 'browser',                    // direkt im Browser abrufbar
+      fetchRaw: ()=>fetchUexLocationsRaw(),
+      toNeutral: raw=>normalizeUexLocations(raw)
+    }
+  }
+};
+function sourceAdapter(area, id){ return (SOURCE_ADAPTERS[area] || {})[id] || null; }
+
+// ============================================================
 // Automatischer Vorlagen-Abgleich mit scmdb.net (ab v0.151)
 // ------------------------------------------------------------
 // Ablauf: Button erzeugt "scmdb-abgleich.cmd" (Batch + eingebettetes
@@ -24367,6 +24637,7 @@ const SCMDB_DIFF_GROUPS = [
   { id:'q_fill',       on:true  },
   { id:'q_diff',       on:false },
   { id:'mat_remove',   on:false },
+  { id:'link',         on:true  },  // ab v0.155: Vorlage mit Quell-ID verknuepfen
   { id:'catalog',      on:true  },
   { id:'ambiguous',    info:true },
   { id:'alternatives', info:true },
@@ -24410,9 +24681,38 @@ function validateScmdbResult(obj){
     const bad = !bp || typeof bp.name !== 'string' || !Array.isArray(bp.materials) ||
       bp.materials.some(m=>!m || typeof m.name !== 'string' || !m.name.trim() ||
         (m.kind !== 'resource' && m.kind !== 'item') || typeof m.quantity !== 'number' || !isFinite(m.quantity));
-    if(bad) return t('scmdb_err_eintrag').replace('{n}', String(i+1));
+    const badId = (bp.guid != null && typeof bp.guid !== 'string') || (bp.tag != null && typeof bp.tag !== 'string');
+    if(bad || badId) return t('scmdb_err_eintrag').replace('{n}', String(i+1));
   }
   return null;
+}
+
+// Adapter scmdb -> Zwischenformat (ab v0.155). Die stabile ID eines
+// Bauplans ist seine GUID aus den Spieldaten (ab Abruf-Script 2);
+// aeltere Ergebnisdateien haben nur den internen Klassennamen ("tag").
+function scmdbBlueprintRef(bp){
+  const guid = typeof bp.guid === 'string' && bp.guid.trim() ? bp.guid.trim() : null;
+  const tag = typeof bp.tag === 'string' && bp.tag.trim() ? bp.tag.trim() : null;
+  if(!guid && !tag) return null;
+  const ref = { id: guid || ('tag:' + tag) };
+  if(guid) ref.guid = guid;
+  if(tag) ref.tag = tag;
+  if(typeof bp.productEntityClass === 'string' && bp.productEntityClass) ref.entity = bp.productEntityClass;
+  return ref;
+}
+function scmdbResultToNeutral(result){
+  return { format: 'mb-quelldaten', area: 'templates', source: 'scmdb', gameVersion: result.gameVersion,
+    fetchedAt: result.fetchedAt || null,
+    blueprints: result.blueprints.map(bp=>({ name: bp.name, ref: scmdbBlueprintRef(bp), gear: bp.gear, type: bp.type,
+      subtype: bp.subtype, manufacturer: bp.manufacturer, craftTime: bp.craftTime, alternatives: bp.alternatives,
+      materials: bp.materials.map(m=>({ name: m.name, kind: m.kind, quantity: m.quantity, minQuality: m.minQuality })) })) };
+}
+// Schluessel, unter denen eine Referenz gefunden werden kann (GUID und
+// Klassenname -- so passen alte "tag:"-Verknuepfungen auch zu neuen
+// Daten mit GUID und umgekehrt).
+function sourceRefKeys(ref){
+  if(!ref) return [];
+  return [ref.id, ref.guid, ref.tag ? 'tag:' + ref.tag : null].filter(Boolean);
 }
 
 // Fasst die Bauplaene nach (normalisiertem) Namen zusammen. Gleicher Name
@@ -24437,7 +24737,7 @@ function buildScmdbRecipeMap(result){
         mats.set(key, { key, name: canonicalMaterialName(scmdbCleanName(m.name)), kind: m.kind, menge: scmdbRound(m.quantity), mq: q, summed: false });
       }
     });
-    const recipe = { name, key: normTemplateName(name), gear: bp.gear || '', type: bp.type || '', subtype: bp.subtype || '',
+    const recipe = { name, key: normTemplateName(name), ref: bp.ref || null, refs: bp.ref ? [bp.ref] : [], gear: bp.gear || '', type: bp.type || '', subtype: bp.subtype || '',
       manufacturer: bp.manufacturer || '', craftTime: bp.craftTime != null ? bp.craftTime : '',
       alternatives: !!bp.alternatives, mats: [...mats.values()] };
     recipe.sig = JSON.stringify(recipe.mats.map(m=>[m.key, m.menge, m.mq]).sort());
@@ -24447,7 +24747,12 @@ function buildScmdbRecipeMap(result){
   const map = new Map();
   groups.forEach((list, key)=>{
     const sigs = new Set(list.map(r=>r.sig));
-    if(sigs.size === 1) map.set(key, list[0]);
+    if(sigs.size === 1){
+      const r = list[0];
+      list.slice(1).forEach(x=>{ if(x.ref) r.refs.push(x.ref); });
+      if(!r.ref && r.refs.length) r.ref = r.refs[0];
+      map.set(key, r);
+    }
     else map.set(key, { key, name: list[0].name, ambiguous: true, variants: list });
   });
   return map;
@@ -24480,7 +24785,21 @@ function scmdbGuessCategory(recipe, learned){
 // Jede Zeile: { id, group, tplId, tplName, category, material, oldVal,
 // newVal, note, ...Daten fuer die Uebernahme }
 function computeScmdbTemplateDiff(templates, result){
+  // Rohdatei (Format mb-scmdb-abgleich) -> Zwischenformat
+  if(result && result.format === SCMDB_RESULT_FORMAT) result = scmdbResultToNeutral(result);
+  const src = result.source || 'scmdb';
   const recipeMap = buildScmdbRecipeMap(result);
+  // Ab v0.155: Zuordnung ueber die gespeicherte Quell-ID, wenn der Name
+  // nicht (mehr) passt -- erkennt Umbenennungen an der Quelle eindeutig.
+  const extIndex = new Map();
+  recipeMap.forEach((r, key)=>{
+    if(r.ambiguous) return;
+    r.refs.forEach(ref=>sourceRefKeys(ref).forEach(k=>{ if(!extIndex.has(k)) extIndex.set(k, key); }));
+  });
+  const lookupRef = ref=>{ for(const k of sourceRefKeys(ref)){ if(extIndex.has(k)) return extIndex.get(k); } return null; };
+  const tplNameKeys = new Set(templates.map(x=>normTemplateName(x.name)));
+  const idClaimed = new Set();
+  const matched = []; // { tplId } -- verglichene, eindeutig zugeordnete Vorlagen
   const catalogKeys = scmdbCatalogKeys();
   const rows = [];
   let seq = 0;
@@ -24498,13 +24817,21 @@ function computeScmdbTemplateDiff(templates, result){
 
   templates.forEach(tpl=>{
     const tplKey = normTemplateName(tpl.name);
-    const recipe = recipeMap.get(tplKey);
+    let recipe = recipeMap.get(tplKey);
+    let viaId = false;
+    if(!recipe){
+      const rk = lookupRef(getExtRef(tpl, src));
+      const r2 = rk ? recipeMap.get(rk) : null;
+      if(r2 && !r2.ambiguous && !tplNameKeys.has(rk) && !idClaimed.has(rk)){
+        recipe = r2; viaId = true; idClaimed.add(rk);
+      }
+    }
     if(!recipe){
       add({ group:'not_in_scmdb', tplId: tpl.id, tplName: tpl.name, category: tpl.category, material:'', oldVal:'', newVal:'', note:'',
         sig: scmdbSignature((tpl.materials || []).map(normalizeTemplateMaterial).map(m=>({ key: scmdbMaterialKey(m.name), menge: m.menge }))) });
       return;
     }
-    matchedKeys.add(tplKey);
+    matchedKeys.add(recipe.key);
     if(recipe.ambiguous){
       if(!reportedAmbiguous.has(tplKey)){
         reportedAmbiguous.add(tplKey);
@@ -24513,6 +24840,16 @@ function computeScmdbTemplateDiff(templates, result){
       }
       return;
     }
+    if(viaId){
+      add({ group:'rename', tplId: tpl.id, tplName: tpl.name, category: tpl.category, material:'', oldVal: tpl.name, newVal: recipe.name,
+        newName: recipe.name, materials: [], ref: recipe.ref, note: t('scmdb_note_gleiche_id') });
+    }
+    const curRef = getExtRef(tpl, src);
+    if(recipe.ref && (!curRef || curRef.id !== recipe.ref.id)){
+      add({ group:'link', tplId: tpl.id, tplName: tpl.name, category: tpl.category, material:'', oldVal: curRef ? curRef.id : '',
+        newVal: recipe.ref.id, ref: recipe.ref, note: curRef ? t('scmdb_note_id_aktualisiert') : '' });
+    }
+    matched.push({ tplId: tpl.id });
     learn(recipe.gear + '/' + recipe.type + '/' + recipe.subtype, tpl.category);
     learn(recipe.gear + '/' + recipe.type, tpl.category);
     if(recipe.alternatives && !reportedAlternatives.has(tplKey)){
@@ -24604,7 +24941,7 @@ function computeScmdbTemplateDiff(templates, result){
     if(others.length) notes.push(t('scmdb_note_inkl_varianten').replace('{n}', String(others.length)).replace('{names}', others.join(', ')));
     if(recipe.alternatives) notes.push(t('scmdb_note_alternativen'));
     add({ group:'new_recipe', tplId: null, tplName: recipe.name, category: scmdbGuessCategory(recipe, learned), material:'',
-      oldVal:'', newVal: materials.map(m=>m.name + ' ' + fmtScmdbNum(m.menge)).join(', '), materials, note: notes.join(' · ') });
+      oldVal:'', newVal: materials.map(m=>m.name + ' ' + fmtScmdbNum(m.menge)).join(', '), materials, ref: recipe.ref, note: notes.join(' · ') });
   });
 
   // Umbenennungen erkennen: Vorlage gibt es bei scmdb nicht mehr, dafuer
@@ -24623,7 +24960,7 @@ function computeScmdbTemplateDiff(templates, result){
     const n = cands[0];
     renamed.add(n.id); renamed.add(o.id);
     add({ group:'rename', tplId: o.tplId, tplName: o.tplName, category: o.category, material:'', oldVal: o.tplName, newVal: n.tplName,
-      newName: n.tplName, materials: n.materials, note: t('scmdb_note_gleiche_zutaten') });
+      newName: n.tplName, materials: n.materials, ref: n.ref || null, note: t('scmdb_note_gleiche_zutaten') });
   });
   for(let i = rows.length - 1; i >= 0; i--){ if(renamed.has(rows[i].id)) rows.splice(i, 1); }
 
@@ -24643,7 +24980,7 @@ function computeScmdbTemplateDiff(templates, result){
       target: isRes ? 'material' : 'collectible', catCategory: isRes ? 'Ship Mineables' : 'Sonstiges',
       oldVal:'', newVal:'', note: isRes ? t('scmdb_note_ressource') : t('scmdb_note_gegenstand') });
   });
-  return { rows, gameVersion: result.gameVersion, fetchedAt: result.fetchedAt || null, recipeCount: recipeMap.size };
+  return { rows, source: src, gameVersion: result.gameVersion, fetchedAt: result.fetchedAt || null, recipeCount: recipeMap.size, matched };
 }
 
 function scmdbSignature(mats){
@@ -24660,10 +24997,14 @@ function fmtScmdbNum(x){
 // Wendet die ausgewaehlten Zeilen auf eine KOPIE der Vorlagen an.
 // selected: Set von Zeilen-IDs; overrides: Map Zeilen-ID -> {category}
 // Liefert { templates, stats, catalogAdds }
-function applyScmdbDiffToTemplates(templates, diff, selected, overrides){
+// nowIso: Zeitstempel fuer den Abgleich-Vermerk (sync), Standard jetzt.
+function applyScmdbDiffToTemplates(templates, diff, selected, overrides, nowIso){
   const out = JSON.parse(JSON.stringify(templates));
   const byId = new Map(out.map(tpl=>[tpl.id, tpl]));
-  const stats = { rename:0, new_recipe:0, qty_update:0, qty_fill:0, mat_add:0, q_fill:0, q_diff:0, mat_remove:0, catalog:0 };
+  const src = diff.source || 'scmdb';
+  const at = nowIso || new Date().toISOString();
+  const syncIds = new Set((diff.matched || []).map(m=>m.tplId));
+  const stats = { rename:0, new_recipe:0, qty_update:0, qty_fill:0, mat_add:0, q_fill:0, q_diff:0, mat_remove:0, link:0, catalog:0 };
   const removals = new Map(); // tplId -> [matIndex]
   const referencedKeys = new Set();
   const chosen = diff.rows.filter(r=>selected.has(r.id));
@@ -24671,9 +25012,17 @@ function applyScmdbDiffToTemplates(templates, diff, selected, overrides){
     if(r.group === 'new_recipe' || r.group === 'catalog') return;
     const tpl = byId.get(r.tplId);
     if(!tpl) return;
+    if(r.group === 'link'){
+      // reine Verknuepfung -- Materialien bleiben unangetastet
+      setExtRef(tpl, src, r.ref);
+      stats.link++;
+      return;
+    }
     tpl.materials = (tpl.materials || []).map(normalizeTemplateMaterial);
     if(r.group === 'rename'){
       tpl.name = r.newName;
+      if(r.ref) setExtRef(tpl, src, r.ref);
+      syncIds.add(tpl.id);
       tpl.materials.forEach(m=>{
         const src = r.materials.find(x=>x.key === scmdbMaterialKey(m.name));
         if(src && m.mindestqualitaet == null && src.mindestqualitaet != null) m.mindestqualitaet = src.mindestqualitaet;
@@ -24703,8 +25052,11 @@ function applyScmdbDiffToTemplates(templates, diff, selected, overrides){
   chosen.filter(r=>r.group === 'new_recipe').forEach(r=>{
     const ov = overrides && overrides.get(r.id);
     const category = scmdbCleanName((ov && ov.category) || r.category) || 'Sonstiges';
-    out.push({ id: templateUid(), category, name: r.tplName,
-      materials: r.materials.map(m=>({ name: m.name, menge: m.menge, mindestqualitaet: m.mindestqualitaet })) });
+    const created = { id: templateUid(), category, name: r.tplName,
+      materials: r.materials.map(m=>({ name: m.name, menge: m.menge, mindestqualitaet: m.mindestqualitaet })), origin: src };
+    if(r.ref) setExtRef(created, src, r.ref);
+    markSynced(created, src, diff.gameVersion, at);
+    out.push(created);
     r.materials.forEach(m=>referencedKeys.add(m.key));
     stats.new_recipe++;
   });
@@ -24714,6 +25066,9 @@ function applyScmdbDiffToTemplates(templates, diff, selected, overrides){
       category: scmdbCleanName((ov && ov.catCategory) || r.catCategory) || (r.target === 'material' ? 'Ship Mineables' : 'Sonstiges') };
   });
   stats.catalog = catalogAdds.length;
+  // Abgleich-Vermerk: nur fuer verglichene Vorlagen, die (jetzt) mit
+  // dieser Quelle verknuepft sind.
+  syncIds.forEach(id=>{ const tpl = byId.get(id); if(tpl && getExtRef(tpl, src)) markSynced(tpl, src, diff.gameVersion, at); });
   return { templates: out, stats, catalogAdds };
 }
 
@@ -24735,6 +25090,71 @@ function scmdbTemplatesAsImportText(templates, label){
   return lines.join('\n') + '\n';
 }
 
+
+// ---------- Oberflaeche der Datenquellen (ab v0.155) ----------
+function sourceIsActive(area, id){ return activeDataSource(area).id === id; }
+function sourceInactiveMsg(area, id){
+  return t('ds_note_inaktiv').replace('{q}', activeDataSource(area).label).replace('{this}', dataSourceLabel(area, id));
+}
+// Kennzeichen hinter dem Vorlagennamen (nur wenn etwas bekannt ist)
+function templateSourceBadge(tpl){
+  const linked = Object.keys(tpl.ext || {}).filter(k=>tpl.ext[k] && tpl.ext[k].id);
+  if(!linked.length && !tpl.origin && !tpl.sync) return '';
+  const label = linked.length ? linked.map(k=>dataSourceLabel('templates', k)).join(' + ')
+    : (tpl.origin === 'manual' ? t('src_origin_manual') : tpl.origin === 'import' ? t('src_origin_import') : dataSourceLabel('templates', tpl.origin));
+  return ` <span class="src-badge" title="${escapeHtml(describeSourceState('templates', tpl))}">${linked.length ? '🔗 ' : ''}${escapeHtml(label)}</span>`;
+}
+function renderSourceNotes(){
+  [['templates', 'scmdb', 'scmdbSourceNote', ['btnScmdbAutoDownload', 'btnScmdbAutoSelect']],
+   ['locations', 'uex', 'locSyncSourceNote', ['btnLocSyncStart']]].forEach(([area, id, noteId, btns])=>{
+    const el = document.getElementById(noteId);
+    if(!el) return;
+    const on = sourceIsActive(area, id);
+    el.textContent = on ? t('ds_note_aktiv').replace('{q}', activeDataSource(area).label) : sourceInactiveMsg(area, id);
+    el.classList.toggle('ds-note-off', !on);
+    btns.forEach(b=>{ const x = document.getElementById(b); if(x) x.disabled = !on; });
+  });
+}
+function renderDataSourcesPanel(){
+  const box = document.getElementById('dataSourcesTable');
+  if(!box) return;
+  const lists = { templates: projectTemplates, locations: LOCATIONS };
+  let html = `<div class="scmdb-table-wrap"><table class="summary-table"><thead><tr><th>${escapeHtml(t('ds_col_bereich'))}</th><th>${escapeHtml(t('ds_col_quelle'))}</th><th>${escapeHtml(t('ds_col_stand'))}</th></tr></thead><tbody>`;
+  DATA_SOURCE_AREAS.forEach(area=>{
+    const active = activeDataSource(area);
+    const opts = dataSourcesFor(area).map(src=>`<option value="${escapeHtml(src.id)}" ${src.id === active.id ? 'selected' : ''} ${src.available ? '' : 'disabled'}>${escapeHtml(src.label)}${src.available ? '' : ' ' + escapeHtml(t('ds_nicht_verfuegbar'))}</option>`).join('');
+    const stand = dataSourcesFor(area).filter(src=>src.available).map(src=>{
+      const sum = summarizeSourceLinks(lists[area], area, src.id);
+      let txt = t('ds_stand_verknuepft').replace('{q}', src.label).replace('{n}', sum.linked).replace('{total}', sum.total);
+      txt += sum.last ? t('ds_stand_zuletzt').replace('{v}', sum.last.version ? ' ' + sum.last.version : '').replace('{d}', formatImportTimestamp(sum.last.at)) : t('ds_stand_nie');
+      return escapeHtml(txt);
+    }).join('<br>');
+    html += `<tr><td>${escapeHtml(t('ds_area_' + area))}</td><td><select class="ds-select" data-area="${area}">${opts}</select></td><td style="font-size:12px;">${stand}</td></tr>`;
+  });
+  html += '</tbody></table></div>';
+  box.innerHTML = html;
+  renderSourceNotes();
+}
+document.getElementById('btnSaveDataSources').addEventListener('click', async ()=>{
+  const statusEl = document.getElementById('dataSourcesStatus');
+  if(!currentUser || currentUser.role !== 'owner'){ setStatusMsg(statusEl, t('val_nur_owner'), true); return; }
+  const cfg = {};
+  document.querySelectorAll('#dataSourcesTable .ds-select').forEach(sel=>{ cfg[sel.dataset.area] = sel.value; });
+  const prev = Object.assign({}, dataSourceConfig);
+  const ok = await saveDataSourceConfig(cfg);
+  if(!ok){ setStatusMsg(statusEl, t('msg_save_failed'), true); return; }
+  const changed = DATA_SOURCE_AREAS.filter(a=>prev[a] !== dataSourceConfig[a]);
+  if(changed.length){
+    await logAction('Datenquellen geändert', changed.map(a=>`${t('ds_area_' + a)}: ${dataSourceLabel(a, prev[a])} → ${dataSourceLabel(a, dataSourceConfig[a])}`).join(', '));
+  }
+  renderDataSourcesPanel();
+  setStatusMsg(statusEl, changed.length ? t('ds_msg_gewechselt') : t('ds_msg_gespeichert'), false);
+});
+document.getElementById('dataSourcesPanel').addEventListener('toggle', async (e)=>{
+  if(!e.target.open) return;
+  await loadDataSourceConfig();
+  renderDataSourcesPanel();
+});
 
 // ---------- Oberflaeche des automatischen scmdb-Abgleichs (ab v0.151) ----------
 let scmdbDiffState = null; // { diff, fingerprint, selected:Set, overrides:Map, fileName }
@@ -24762,7 +25182,16 @@ document.getElementById('scmdbAutoFileInput').addEventListener('change', (e)=>{
   reader.onload = async (ev)=>{
     let obj = null;
     try{ obj = JSON.parse(ev.target.result); }catch(err){ obj = null; }
-    const err = validateScmdbResult(obj);
+    // Ab v0.155: nur wenn scmdb.net die massgebliche Quelle ist; Einlesen
+    // ueber den Adapter (Rohdatei -> Zwischenformat).
+    await loadDataSourceConfig();
+    if(!sourceIsActive('templates', 'scmdb')){
+      renderSourceNotes();
+      setStatusMsg(statusEl, sourceInactiveMsg('templates', 'scmdb'), true);
+      return;
+    }
+    const adapter = sourceAdapter('templates', 'scmdb');
+    const err = adapter.validate(obj);
     if(err){
       scmdbDiffState = null;
       document.getElementById('scmdbAutoPreview').innerHTML = '';
@@ -24774,7 +25203,7 @@ document.getElementById('scmdbAutoFileInput').addEventListener('change', (e)=>{
     // einen eventuell veralteten Stand dieser Sitzung.
     await loadProjectTemplates();
     await reloadScmdbCatalogs();
-    scmdbStartPreview(obj, file.name);
+    scmdbStartPreview(adapter.toNeutral(obj), file.name);
     setStatusMsg(statusEl, t('scmdb_msg_vorschau_bereit'), false);
   };
   reader.onerror = ()=> setStatusMsg(statusEl, t('val_file_read_error'), true);
@@ -24811,13 +25240,14 @@ function renderScmdbPreview(){
     <datalist id="scmdbTplCatList">${tplCats.map(c=>`<option value="${escapeHtml(c)}">`).join('')}</datalist>
     <datalist id="scmdbMatCatList">${matCats.map(c=>`<option value="${escapeHtml(c)}">`).join('')}</datalist>
     <datalist id="scmdbColCatList">${colCats.map(c=>`<option value="${escapeHtml(c)}">`).join('')}</datalist>
-    <div class="user-note scmdb-source"><strong>${escapeHtml(t('scmdb_label_quelle'))}:</strong> scmdb.net · ${escapeHtml(diff.gameVersion)} · ${escapeHtml(t('scmdb_label_abgerufen'))} ${escapeHtml(fmtDate)} · ${escapeHtml(fileName)}<br>
+    <div class="user-note scmdb-source"><strong>${escapeHtml(t('scmdb_label_quelle'))}:</strong> ${escapeHtml(dataSourceLabel('templates', diff.source))} · ${escapeHtml(diff.gameVersion)} · ${escapeHtml(t('scmdb_label_abgerufen'))} ${escapeHtml(fmtDate)} · ${escapeHtml(fileName)}<br>
     ${escapeHtml(t('scmdb_label_umfang').replace('{tpl}', projectTemplates.length).replace('{rec}', diff.recipeCount))}</div>`;
 
   const changeGroups = SCMDB_DIFF_GROUPS.filter(g=>!g.info);
   const total = diff.rows.filter(r=>changeGroups.some(g=>g.id === r.group)).length;
+  const stampN = scmdbPendingStamps();
   if(total === 0){
-    html += `<div class="user-note" style="color:var(--ok, #2ee59d);">${escapeHtml(t('scmdb_msg_keine_aenderungen'))}</div>`;
+    html += `<div class="user-note" style="color:var(--ok, #2ee59d);">${escapeHtml(t('scmdb_msg_keine_aenderungen'))}${stampN ? ' ' + escapeHtml(t('src_msg_nur_stand').replace('{n}', stampN)) : ''}</div>`;
   }
 
   SCMDB_DIFF_GROUPS.forEach(g=>{
@@ -24825,7 +25255,9 @@ function renderScmdbPreview(){
     if(rows.length === 0) return;
     const sel = rows.filter(r=>selected.has(r.id)).length;
     const allOn = sel === rows.length;
-    html += `<details class="scmdb-group" data-group="${g.id}" ${(!g.info || rows.length <= 25) ? 'open' : ''}>
+    // Ab v0.155: die (einmalig sehr lange) Verknuepfungs-Gruppe startet zugeklappt
+    const startOpen = g.id === 'link' ? rows.length <= 25 : (!g.info || rows.length <= 25);
+    html += `<details class="scmdb-group" data-group="${g.id}" ${startOpen ? 'open' : ''}>
       <summary>${g.info ? '' : `<input type="checkbox" class="scmdb-group-toggle" data-group="${g.id}" ${allOn ? 'checked' : ''} title="${escapeHtml(t('scmdb_tooltip_alle'))}">`}
         <span class="scmdb-group-title">${escapeHtml(t('scmdb_grp_' + g.id))}</span>
         <span class="scmdb-group-count" data-count="${g.id}">${g.info ? rows.length : sel + ' / ' + rows.length}</span></summary>
@@ -24861,7 +25293,7 @@ function renderScmdbPreview(){
   });
 
   html += `<div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;">
-      <button type="button" class="btn-primary" id="btnScmdbApply" ${total === 0 ? 'disabled' : ''}>${escapeHtml(t('scmdb_btn_uebernehmen'))}</button>
+      <button type="button" class="btn-primary" id="btnScmdbApply" ${total === 0 && !stampN ? 'disabled' : ''}>${escapeHtml(t('scmdb_btn_uebernehmen'))}</button>
       <button type="button" class="btn-ghost" id="btnScmdbReport">${escapeHtml(t('scmdb_btn_bericht'))}</button>
       <button type="button" class="btn-ghost" id="btnScmdbDiscard">${escapeHtml(t('scmdb_btn_verwerfen'))}</button>
     </div>
@@ -24875,8 +25307,21 @@ function updateScmdbApplyLabel(){
   const btn = document.getElementById('btnScmdbApply');
   if(!btn || !scmdbDiffState || btn.dataset.confirming === '1') return;
   const n = scmdbDiffState.diff.rows.filter(r=>scmdbDiffState.selected.has(r.id)).length;
-  btn.textContent = t('scmdb_btn_uebernehmen') + ` (${n})`;
-  btn.disabled = n === 0;
+  const stampN = n === 0 ? scmdbPendingStamps() : 0;
+  btn.textContent = stampN ? t('src_btn_stand_vermerken').replace('{n}', stampN) : t('scmdb_btn_uebernehmen') + ` (${n})`;
+  btn.disabled = n === 0 && !stampN;
+}
+
+// Ab v0.155: verknuepfte, verglichene Vorlagen, deren Abgleich-Vermerk
+// (sync) noch nicht auf dieser Quelle/Spielversion steht.
+function scmdbPendingStamps(){
+  if(!scmdbDiffState) return 0;
+  const { diff } = scmdbDiffState;
+  const byId = new Map(projectTemplates.map(x=>[x.id, x]));
+  return (diff.matched || []).filter(m=>{
+    const tpl = byId.get(m.tplId);
+    return tpl && getExtRef(tpl, diff.source) && (!tpl.sync || tpl.sync.source !== diff.source || tpl.sync.version !== diff.gameVersion);
+  }).length;
 }
 
 function refreshScmdbGroupCounts(){
@@ -25023,14 +25468,15 @@ async function applyScmdbPreview(){
   const summary = t('scmdb_msg_uebernommen')
     .replace('{ren}', stats.rename).replace('{neu}', stats.new_recipe).replace('{mengen}', stats.qty_update + stats.qty_fill)
     .replace('{mat}', stats.mat_add + stats.mat_remove).replace('{q}', stats.q_fill + stats.q_diff)
-    .replace('{kat}', addedMat + addedCol);
-  await logAction('Projekt-Vorlagen mit scmdb.net abgeglichen',
-    `${state.diff.gameVersion}: ${stats.rename} umbenannt, ${stats.new_recipe} neue Rezepte, ${stats.qty_update} Mengen aktualisiert, ${stats.qty_fill} Mengen ergänzt, `
+    .replace('{kat}', addedMat + addedCol).replace('{link}', stats.link);
+  await logAction('Projekt-Vorlagen mit ' + dataSourceLabel('templates', state.diff.source) + ' abgeglichen',
+    `${state.diff.gameVersion}: ${stats.link} mit Quell-ID verknüpft, ${stats.rename} umbenannt, ${stats.new_recipe} neue Rezepte, ${stats.qty_update} Mengen aktualisiert, ${stats.qty_fill} Mengen ergänzt, `
     + `${stats.mat_add} Materialien ergänzt, ${stats.mat_remove} entfernt, ${stats.q_fill + stats.q_diff} Mindestqualitäten, `
     + `${addedMat} Katalog-Materialien und ${addedCol} Sammelobjekte angelegt (vorherige Version gesichert)`);
 
   scmdbDiffState = null;
   renderScmdbPreview();
+  renderDataSourcesPanel();
   renderTemplateCount();
   renderUnifiedTemplateList();
   updateBackupRestoreButtons();
@@ -25056,7 +25502,10 @@ async function applyScmdbPreview(){
 //   Alias am Katalogeintrag gefuehrt (Variante B, siehe canonLoc()).
 // - Es wird nie ein Lagerort geloescht.
 // Jeder verknuepfte Eintrag merkt sich uexId/uexKind/uexName, damit spaetere
-// Umbenennungen eindeutig erkannt werden.
+// Umbenennungen eindeutig erkannt werden. Ab v0.155 laeuft der Abgleich
+// ueber die Datenquellen-Schicht: die Verknuepfung steht zusaetzlich unter
+// ext.uex (siehe getExtRef/setExtRef), Vergleich und Uebernahme arbeiten
+// mit dem quellenneutralen Zwischenformat (extId statt uexId).
 // ============================================================
 const UEX_LOC_BASE = 'https://api.uexcorp.space/2.0/';
 const UEX_LOC_SOURCES = [
@@ -25107,13 +25556,14 @@ function normalizeUexLocations(raw){
       // gehoeren, sind bereits ueber diesen erfasst.
       const partOfOther = src.kind === 'poi' && ((r.id_space_station|0) > 0 || (r.id_city|0) > 0 || (r.id_outpost|0) > 0);
       items.push({
-        uexId: src.kind + ':' + r.id, kind: src.kind,
+        extId: src.kind + ':' + r.id, kind: src.kind,
         name: locsyncClean(r.name), nickname: locsyncClean(r.nickname || r.code || ''),
         system: systemName, live, relevant: live && !partOfOther && (src.always || storage)
       });
     });
   });
-  return { items, systems: [...new Set(items.filter(i=>i.relevant).map(i=>i.system).filter(Boolean))] };
+  return { format: 'mb-quelldaten', area: 'locations', source: 'uex', items,
+    systems: [...new Set(items.filter(i=>i.relevant).map(i=>i.system).filter(Boolean))] };
 }
 
 // Vorschlag fuer Code/Name eines neuen Orts.
@@ -25146,34 +25596,39 @@ function locsyncUexKeys(item){
 // Kernstueck: vergleicht den Katalog (Array wie LOCATIONS) mit der
 // normalisierten UEX-Liste. Veraendert nichts, liefert nur Zeilen.
 function computeLocSyncDiff(locations, uex){
+  const src = uex.source || 'uex';
   const rows = [];
   let seq = 0;
   const add = r=>{ r.id = 'l' + (++seq); rows.push(r); return r; };
-  const byUexId = new Map(uex.items.map(i=>[i.uexId, i]));
+  const byUexId = new Map(uex.items.map(i=>[i.extId, i]));
+  const refOf = loc=>getExtRef(loc, src);
+  const matched = []; // { locIndex, ref } -- bereits verknuepft und LIVE
   const sysEq = (a, b)=> locsyncClean(a).toLowerCase() === locsyncClean(b).toLowerCase();
   const claimed = new Map(); // uexId -> index in locations
 
   // 1) Bereits verknuepfte Eintraege
   locations.forEach((loc, idx)=>{
-    if(!loc.uexId) return;
-    const it = byUexId.get(loc.uexId);
+    const ref = refOf(loc);
+    if(!ref) return;
+    const it = byUexId.get(ref.id);
     if(!it || !it.live){
       add({ group: 'inactive', locIndex: idx, label: locLabel(loc), system: loc.system, note: it ? 'not_live' : 'missing' });
-      if(it) claimed.set(it.uexId, idx);
+      if(it) claimed.set(it.extId, idx);
       return;
     }
-    claimed.set(it.uexId, idx);
-    if(loc.uexName && it.name !== loc.uexName){
+    claimed.set(it.extId, idx);
+    matched.push({ locIndex: idx, ref: { id: it.extId, kind: it.kind, name: ref.name || it.name } });
+    if(ref.name && it.name !== ref.name){
       const cn = uexDeriveCodeName(it);
-      add({ group: 'rename', locIndex: idx, label: locLabel(loc), system: loc.system, uexId: it.uexId, uexKind: it.kind, uexName: it.name,
-        code: cn.code, name: cn.name, newLabel: locLabel(cn), oldUexName: loc.uexName });
+      add({ group: 'rename', locIndex: idx, label: locLabel(loc), system: loc.system, extId: it.extId, extKind: it.kind, extName: it.name,
+        code: cn.code, name: cn.name, newLabel: locLabel(cn), oldExtName: ref.name });
     }
   });
 
   // 2) Noch nicht verknuepfte Eintraege ueber Namen zuordnen (erster Lauf)
   const candidates = []; // {idx, uexId, score}
   locations.forEach((loc, idx)=>{
-    if(loc.uexId) return;
+    if(refOf(loc)) return;
     const keys = locsyncExistingKeys(loc);
     let best = null, bestScore = 0, tie = false;
     uex.items.forEach(it=>{
@@ -25183,9 +25638,9 @@ function computeLocSyncDiff(locations, uex){
       let sc = 0;
       keys.forEach((score, k)=>{ if(uk.has(k) && score > sc) sc = score; });
       if(sc > bestScore){ best = it; bestScore = sc; tie = false; }
-      else if(sc && sc === bestScore && best && best.uexId !== it.uexId){ tie = true; }
+      else if(sc && sc === bestScore && best && best.extId !== it.extId){ tie = true; }
     });
-    if(best && !tie) candidates.push({ idx, uexId: best.uexId, score: bestScore });
+    if(best && !tie) candidates.push({ idx, uexId: best.extId, score: bestScore });
   });
   const byTarget = new Map();
   candidates.forEach(c=>{
@@ -25201,10 +25656,10 @@ function computeLocSyncDiff(locations, uex){
       claimed.set(uexId, main.idx);
       linkedIdx.add(main.idx);
       const loc = locations[main.idx];
-      add({ group: 'link', locIndex: main.idx, label: locLabel(loc), system: loc.system, uexId, uexKind: it.kind, uexName: it.name });
+      add({ group: 'link', locIndex: main.idx, label: locLabel(loc), system: loc.system, extId: uexId, extKind: it.kind, extName: it.name });
       const cn = uexDeriveCodeName(it);
       if(locLabel(cn) !== locLabel(loc) && it.live){
-        add({ group: 'align', locIndex: main.idx, label: locLabel(loc), system: loc.system, uexId, uexKind: it.kind, uexName: it.name,
+        add({ group: 'align', locIndex: main.idx, label: locLabel(loc), system: loc.system, extId: uexId, extKind: it.kind, extName: it.name,
           code: cn.code, name: cn.name, newLabel: locLabel(cn) });
       }
     }
@@ -25219,7 +25674,7 @@ function computeLocSyncDiff(locations, uex){
 
   // 3) Eintraege ohne Gegenstueck bei UEX (bleiben unveraendert)
   locations.forEach((loc, idx)=>{
-    if(loc.uexId || linkedIdx.has(idx)) return;
+    if(refOf(loc) || linkedIdx.has(idx)) return;
     add({ group: 'unmatched', locIndex: idx, label: locLabel(loc), system: loc.system });
   });
 
@@ -25231,7 +25686,7 @@ function computeLocSyncDiff(locations, uex){
   const proposed = new Set();
   const kindRank = { station: 0, city: 1, outpost: 2, poi: 3 };
   uex.items.slice().sort((a,b)=> kindRank[a.kind] - kindRank[b.kind]).forEach(it=>{
-    if(!it.relevant || claimed.has(it.uexId)) return;
+    if(!it.relevant || claimed.has(it.extId)) return;
     const cn = uexDeriveCodeName(it);
     const label = locLabel(cn);
     // Derselbe Ort kann bei UEX unter zwei Arten stehen (z. B. Aussenposten
@@ -25244,16 +25699,28 @@ function computeLocSyncDiff(locations, uex){
       newSystems.set(it.system, (newSystems.get(it.system) || 0) + 1);
     }
     const grp = (it.kind === 'station' || it.kind === 'city') ? 'new_station' : (it.kind === 'outpost' ? 'new_outpost' : 'new_poi');
-    add({ group: grp, locIndex: null, label, system: it.system, uexId: it.uexId, uexKind: it.kind, uexName: it.name, code: cn.code, name: cn.name });
+    add({ group: grp, locIndex: null, label, system: it.system, extId: it.extId, extKind: it.kind, extName: it.name, code: cn.code, name: cn.name });
   });
   newSystems.forEach((n, sys)=> add({ group: 'new_system', locIndex: null, label: sys, system: sys, count: n }));
-  return { rows };
+  return { rows, source: src, matched };
 }
 
 // Wendet die ausgewaehlten Zeilen auf eine KOPIE des Katalogs an.
 // overrides: Map Zeilen-ID -> {system, code, name}
-function applyLocSyncDiff(locations, diff, selected, overrides){
+// nowIso: Zeitstempel fuer den Abgleich-Vermerk (sync), Standard jetzt.
+function applyLocSyncDiff(locations, diff, selected, overrides, nowIso){
   const out = JSON.parse(JSON.stringify(locations));
+  const src = diff.source || 'uex';
+  const at = nowIso || new Date().toISOString();
+  const refOfRow = r=>({ id: r.extId, kind: r.extKind, name: r.extName });
+  // Bereits verknuepfte LIVE-Orte: Verknuepfung auch unter ext.<quelle>
+  // fuehren (reine Ergaenzung) und Abgleich vermerken.
+  (diff.matched || []).forEach(m=>{
+    const loc = out[m.locIndex];
+    if(!loc) return;
+    if(!(loc.ext && loc.ext[src])) setExtRef(loc, src, m.ref);
+    markSynced(loc, src, null, at);
+  });
   const stats = { new_loc: 0, rename: 0, link: 0, align: 0, duplicate: 0 };
   const isNew = r=> r.group === 'new_station' || r.group === 'new_outpost' || r.group === 'new_poi';
   const chosen = diff.rows.filter(r=>selected.has(r.id));
@@ -25266,7 +25733,8 @@ function applyLocSyncDiff(locations, diff, selected, overrides){
   // Verknuepfen zuerst (Grundlage fuer Angleichen)
   chosen.filter(r=>r.group === 'link').forEach(r=>{
     const loc = out[r.locIndex];
-    loc.uexId = r.uexId; loc.uexKind = r.uexKind; loc.uexName = r.uexName;
+    setExtRef(loc, src, refOfRow(r));
+    markSynced(loc, src, null, at);
     stats.link++;
   });
   chosen.filter(r=>r.group === 'rename' || r.group === 'align').forEach(r=>{
@@ -25277,7 +25745,8 @@ function applyLocSyncDiff(locations, diff, selected, overrides){
     if(!code || !name) return;
     loc.code = code; loc.name = name;
     addAlias(loc, oldLabel);
-    loc.uexId = r.uexId; loc.uexKind = r.uexKind; loc.uexName = r.uexName;
+    setExtRef(loc, src, refOfRow(r));
+    markSynced(loc, src, null, at);
     stats[r.group]++;
   });
   chosen.filter(r=>r.group === 'duplicate').forEach(r=>{
@@ -25294,7 +25763,10 @@ function applyLocSyncDiff(locations, diff, selected, overrides){
     const system = locsyncClean(ov.system != null ? ov.system : r.system);
     const code = locsyncClean(ov.code != null ? ov.code : r.code), name = locsyncClean(ov.name != null ? ov.name : r.name);
     if(!system || !code || !name) return;
-    result.push({ system, code, name, uexId: r.uexId, uexKind: r.uexKind, uexName: r.uexName });
+    const created = { system, code, name, origin: src };
+    setExtRef(created, src, refOfRow(r));
+    markSynced(created, src, null, at);
+    result.push(created);
     stats.new_loc++;
   });
   // Sicherheitsnetz: keine doppelten aktuellen Bezeichnungen
@@ -25344,10 +25816,18 @@ async function updateLocBackupButton(){
 document.getElementById('btnLocSyncStart').addEventListener('click', async ()=>{
   const statusEl = document.getElementById('locSyncStatus');
   if(!currentUser || currentUser.role !== 'owner'){ setStatusMsg(statusEl, t('val_nur_owner'), true); return; }
+  // Ab v0.155: nur wenn UEX die massgebliche Quelle ist; Abruf ueber den Adapter.
+  await loadDataSourceConfig();
+  if(!sourceIsActive('locations', 'uex')){
+    renderSourceNotes();
+    setStatusMsg(statusEl, sourceInactiveMsg('locations', 'uex'), true);
+    return;
+  }
   setStatusMsg(statusEl, t('locsync_msg_lade'), false);
   let uex;
   try{
-    uex = normalizeUexLocations(await fetchUexLocationsRaw());
+    const adapter = sourceAdapter('locations', 'uex');
+    uex = adapter.toNeutral(await adapter.fetchRaw());
   }catch(e){
     locSyncState = null; renderLocSyncPreview();
     setStatusMsg(statusEl, t('locsync_err_abruf').replace('{detail}', String(e && e.message || e)), true);
@@ -25387,7 +25867,8 @@ function renderLocSyncPreview(){
     <datalist id="locSyncSystemList">${systems.map(s=>`<option value="${escapeHtml(s)}">`).join('')}</datalist>
     <div class="user-note scmdb-source"><strong>${escapeHtml(t('scmdb_label_quelle'))}:</strong> UEX (api.uexcorp.space) · ${escapeHtml(t('locsync_label_nur_live'))} · ${escapeHtml(formatImportTimestamp(locSyncState.fetchedAt))}<br>
     ${escapeHtml(t('locsync_label_umfang').replace('{kat}', LOCATIONS.length).replace('{uex}', locSyncState.uex.items.filter(i=>i.relevant).length))}</div>`;
-  if(changeTotal === 0) html += `<div class="user-note" style="color:var(--ok, #2ee59d);">${escapeHtml(t('locsync_msg_keine_aenderungen'))}</div>`;
+  const stampN = locSyncPendingStamps();
+  if(changeTotal === 0) html += `<div class="user-note" style="color:var(--ok, #2ee59d);">${escapeHtml(t('locsync_msg_keine_aenderungen'))}${stampN ? ' ' + escapeHtml(t('src_msg_nur_stand').replace('{n}', stampN)) : ''}</div>`;
 
   LOCSYNC_GROUPS.forEach(g=>{
     const rows = locSyncGroupRows(g.id);
@@ -25418,7 +25899,7 @@ function renderLocSyncPreview(){
       } else if(g.id === 'duplicate'){
         html += `<tr>${cb}<td>${escapeHtml(r.system)}</td><td class="material-name">${escapeHtml(r.label)}</td><td>${escapeHtml(r.mainLabel)}</td></tr>`;
       } else if(g.id === 'link'){
-        html += `<tr>${cb}<td>${escapeHtml(r.system)}</td><td class="material-name">${escapeHtml(r.label)}</td><td>${escapeHtml(r.uexName)}</td></tr>`;
+        html += `<tr>${cb}<td>${escapeHtml(r.system)}</td><td class="material-name">${escapeHtml(r.label)}</td><td>${escapeHtml(r.extName)}</td></tr>`;
       } else if(g.id === 'new_system'){
         html += `<tr><td>${escapeHtml(r.system)}</td><td>${escapeHtml(r.label)}</td><td>${escapeHtml(t('locsync_note_neue_orte').replace('{n}', r.count))}</td></tr>`;
       } else {
@@ -25429,7 +25910,7 @@ function renderLocSyncPreview(){
     html += `</tbody></table></div></details>`;
   });
   html += `<div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;">
-      <button type="button" class="btn-primary" id="btnLocSyncApply" ${changeTotal === 0 ? 'disabled' : ''}>${escapeHtml(t('scmdb_btn_uebernehmen'))}</button>
+      <button type="button" class="btn-primary" id="btnLocSyncApply" ${changeTotal === 0 && !stampN ? 'disabled' : ''}>${escapeHtml(t('scmdb_btn_uebernehmen'))}</button>
       <button type="button" class="btn-ghost" id="btnLocSyncReport">${escapeHtml(t('scmdb_btn_bericht'))}</button>
       <button type="button" class="btn-ghost" id="btnLocSyncDiscard">${escapeHtml(t('scmdb_btn_verwerfen'))}</button>
     </div>
@@ -25453,9 +25934,21 @@ function updateLocSyncCounts(){
   const btn = document.getElementById('btnLocSyncApply');
   if(btn && btn.dataset.confirming !== '1'){
     const n = locSyncState.diff.rows.filter(r=>locSyncState.selected.has(r.id)).length;
-    btn.textContent = t('scmdb_btn_uebernehmen') + ` (${n})`;
-    btn.disabled = n === 0;
+    const stampN = n === 0 ? locSyncPendingStamps() : 0;
+    btn.textContent = stampN ? t('src_btn_stand_vermerken').replace('{n}', stampN) : t('scmdb_btn_uebernehmen') + ` (${n})`;
+    btn.disabled = n === 0 && !stampN;
   }
+}
+
+// Ab v0.155: verknuepfte LIVE-Orte ohne Verknuepfung unter ext.<quelle>
+// oder ohne Abgleich-Vermerk (z. B. Daten aus v0.152-v0.154).
+function locSyncPendingStamps(){
+  if(!locSyncState) return 0;
+  const src = locSyncState.diff.source || 'uex';
+  return (locSyncState.diff.matched || []).filter(m=>{
+    const loc = LOCATIONS[m.locIndex];
+    return loc && (!(loc.ext && loc.ext[src]) || !loc.sync || loc.sync.source !== src);
+  }).length;
 }
 
 const locSyncBox = document.getElementById('locSyncPreview');
@@ -25490,7 +25983,7 @@ locSyncBox.addEventListener('click', (e)=>{
       const g = LOCSYNC_GROUPS.find(x=>x.id === r.group);
       const ov = locSyncState.overrides.get(r.id) || {};
       const newLabel = (r.code != null) ? locLabel({ code: ov.code != null ? ov.code : r.code, name: ov.name != null ? ov.name : r.name }) : (r.mainLabel || '');
-      return [t('locsync_grp_' + r.group), g.info ? '' : (selected.has(r.id) ? t('scmdb_ja') : t('scmdb_nein')), ov.system != null ? ov.system : (r.system || ''), r.label || '', newLabel, r.uexName || ''];
+      return [t('locsync_grp_' + r.group), g.info ? '' : (selected.has(r.id) ? t('scmdb_ja') : t('scmdb_nein')), ov.system != null ? ov.system : (r.system || ''), r.label || '', newLabel, r.extName || ''];
     });
     downloadCSV(`lagerort-abgleich-bericht_${new Date().toISOString().slice(0,10)}.csv`,
       [t('scmdb_col_gruppe'), t('scmdb_col_uebernehmen'), t('label_system'), t('scmdb_col_bisher'), t('scmdb_col_neu'), t('locsync_col_uex_name')], rows);
@@ -25538,6 +26031,7 @@ async function applyLocSyncPreview(){
     `${stats.new_loc} neue Lagerorte, ${stats.rename} umbenannt, ${stats.align} angeglichen, ${stats.duplicate} Duplikate zusammengeführt, ${stats.link} verknüpft (alte Bezeichnungen bleiben als Alias gültig, Datensätze unverändert; vorherige Liste gesichert)`);
   locSyncState = null;
   renderLocSyncPreview();
+  renderDataSourcesPanel();
   await refreshAfterLocationChange();
   updateLocBackupButton();
   setStatusMsg(document.getElementById('locSyncStatus'), t('locsync_msg_uebernommen')
